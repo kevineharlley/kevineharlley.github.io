@@ -1,7 +1,5 @@
-import { FaBuilding, FaGoogle, FaMicrochip, FaNetworkWired, FaPlay, FaVideo } from "react-icons/fa";
+import { FaVideo } from "react-icons/fa";
 import type { WorkExperience } from "./types";
-
-
 
 export type { WorkExperience } from "./types";
 
@@ -23,8 +21,8 @@ export const workExperiences: WorkExperience[] = [
       "Streamlined configuration development and testing processes by designing reusable configuration frameworks and templates, reducing implementation effort and shortening deployment timelines for new product launches.",
       "Led configuration design reviews and requirement-gathering as subject matter expert for Configure One CPQ and SAP Variant Article, supporting the global Configuration Platform Strategy across multiple regions and business units.",
     ],
-    icon: FaBuilding,
-    accent: "quarternary",
+    logo: "/images/logos/hafele.webp",
+    accent: "quaternary",
   },
   {
     id: "deloitte",
@@ -42,7 +40,7 @@ export const workExperiences: WorkExperience[] = [
       "Managed a backlog of more than 600 user stories, partnering with offshore development teams to perform functional, integration and user acceptance testing across more than 100 system features.",
       "Conducted client-facing demonstrations during sprint reviews, gathering stakeholder feedback and facilitating iterative refinement throughout the development lifecycle.",
     ],
-    icon: FaPlay,
+    logo: "/images/logos/deloitte.webp",
     accent: "tertiary",
   },
   {
@@ -59,7 +57,7 @@ export const workExperiences: WorkExperience[] = [
       "Participated in peer code reviews and source control management using GitHub, contributing production-quality code aligned with Google's engineering standards.",
       "Independently designed, implemented, tested and delivered production-ready enhancements throughout the software development lifecycle.",
     ],
-    icon: FaGoogle,
+    logo: "/images/logos/google.webp",
     accent: "primary",
   },
   {
@@ -77,7 +75,7 @@ export const workExperiences: WorkExperience[] = [
       "Performed functional testing and quality assurance across proprietary software platforms, identifying defects and validating performance improvements prior to release.",
       "Contributed to the development of smart facility management solutions providing occupancy analytics and operational insights for commercial facilities.",
     ],
-    logo: "/images/qstodianlogo.png",
+    logo: "/images/logos/qstodian.webp",
     accent: "tertiary",
   },
   {
@@ -111,7 +109,7 @@ export const workExperiences: WorkExperience[] = [
       "Assisted in the administration of information security and governance practices, conducting security reviews and supporting change management procedures.",
       "Owned backup and disaster recovery operations, including automated job scheduling, log review, recovery validation and onsite/offsite data protection strategies.",
     ],
-    logo: "/images/ai.png",
+    logo: "/images/logos/ai-energy.webp",
     accent: "secondary",
   },
   {
@@ -129,7 +127,7 @@ export const workExperiences: WorkExperience[] = [
       "Served as a front-line technical support resource for faculty, troubleshooting desktop, laptop, software, networking and audiovisual technology issues.",
       "Maintained technology asset inventories including computers, peripherals, networking devices and A/V equipment to support procurement and deployment planning.",
     ],
-    icon: FaNetworkWired,
+    logo: "/images/logos/depauw.webp",
     accent: "primary",
   },
   {
@@ -146,7 +144,7 @@ export const workExperiences: WorkExperience[] = [
       "Communicated complex technical research findings to diverse audiences through formal presentations and poster sessions.",
       "Contributed to the design and execution of controlled experiments intended to measure and compare individual brainwave patterns.",
     ],
-    icon: FaMicrochip,
+    logo: "/images/logos/depauw.webp",
     accent: "secondary",
   },
 ];

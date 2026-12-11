@@ -1,57 +1,71 @@
-import { PageSection } from "@/components/ui/PageSection";
-import { contactInfo, narrative } from "@/data";
 import Image from "next/image";
-import { FaMobileAlt, FaLinkedinIn } from "react-icons/fa";
-import { FaRegEnvelopeOpen } from "react-icons/fa6";
+import { PageSection } from "@/components/ui/PageSection";
+import { SocialLinks } from "@/components/ui/SocialLinks";
+import { aboutContent, SECTION_BY_ID } from "@/data";
+import { ACCENT_TEXT } from "@/lib/accent";
 
 export function About() {
   return (
-    <PageSection id="About" title="About Me" accent="primary" className="circuit-bg bg-linear-to-b from-surface to-bg">
+    <PageSection
+      {...SECTION_BY_ID.About}
+    >
       <div className="relative max-w-5xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-10 items-start">
-          <div className="md:col-span-3 chip-card rounded-lg p-6 space-y-4 max-w-prose mx-auto text-md">
-            <p className="text-slate-300  leading-relaxed">
-              Hello there, my name is <span className="text-primary">Kevin Eyram Harlley</span> and this is my website.
-              I am a <span className="text-quarternary">Creative Technologist</span> with an Entrepreneurial mindset.
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-10 items-center md:items-start">
+          <div className="md:col-span-3 chip-card rounded-lg p-6 sm:p-8 space-y-4 max-w-prose mx-auto text-base">
+            <p className="text-fg-strong leading-relaxed">
+              {aboutContent.leadSegments.map((segment, index) =>
+                segment.accent ? (
+                  <span key={index} className={`font-medium ${ACCENT_TEXT[segment.accent]}`}>
+                    {segment.text}
+                  </span>
+                ) : (
+                  <span key={index}>{segment.text}</span>
+                )
+              )}
             </p>
-            <p className="text-slate-400 leading-relaxed">
-              I graduated in 2021 as a dual degree student from Washington University in St. Louis. I received a
-              Bachelor of Arts in Computer Science from DePauw University, a Bachelor of Science in Computer
-              Engineering, and a Masters in Engineering Management — Data Analytics from WashU.
-            </p>
-            <p className="text-slate-400 leading-relaxed">{narrative}</p>
-            <p className="text-slate-400 leading-relaxed">
-              I am highly interested in Robotics, Software Development, System Implementation, Machine Learning,
-              Data Science and the intersection of business and technology. I have experience with Software development
-              on both the functional and technical sides, with my most recent experiences centered around the application
-              of technology in manufacturing and Enterprise Infrastructure.
-            </p>
-            <p className="text-slate-400 leading-relaxed">
-              Thank you for taking the time to visit my website and I hope you have a great day wherever you are.
-            </p>
-            <div className="pt-4 flex gap-4">
-              <a href={contactInfo.phoneHref} aria-label="Phone">
-                <FaMobileAlt className="text-lg text-secondary" />
-              </a>
-              <a href={`mailto:${contactInfo.email}`} aria-label="Email">
-                <FaRegEnvelopeOpen className="text-lg text-primary" />
-              </a>
-              <a href={contactInfo.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
-                <FaLinkedinIn className="text-lg text-tertiary" />
-              </a>
+            {aboutContent.paragraphs.map((paragraph, index) => (
+              <p key={index} className="text-fg leading-relaxed">
+                {paragraph}
+              </p>
+            ))}
+            <div className="pt-3">
+              <SocialLinks size="sm" />
             </div>
           </div>
-          <div className="md:col-span-2 flex flex-col items-center gap-4">
-            <div className="relative w-84 h-84 rounded-full overflow-hidden shadow-lg shadow-secondary/25">
-              <div className="absolute inset-0 opacity-30" />
-              <Image
-                src="/images/headshot.png"
-                alt="Kevin Harlley"
-                width={336}
-                height={336}
-                className="clip-chip w-full h-full object-cover border-6 border-quarternary"
-                unoptimized
-              />
+
+          <div className="md:col-span-2 flex flex-col items-center">
+            <div className="relative w-full max-w-[20rem] aspect-square mx-auto drop-shadow-xl">
+              <div className="absolute inset-[5.5%] overflow-hidden [clip-path:polygon(20.5%_0%,79.5%_0%,100%_20.5%,100%_79.5%,79.5%_100%,20.5%_100%,0%_79.5%,0%_20.5%)] bg-surface">
+                <Image
+                  src={aboutContent.headshotSrc}
+                  alt={aboutContent.headshotAlt}
+                  width={336}
+                  height={336}
+                  className="w-full h-full object-cover"
+                  unoptimized
+                />
+              </div>
+              {/* Octagonal wafer/interposer SVG bezel with uniform stroke around all 8 chamfered edges */}
+              <svg
+                viewBox="0 0 200 200"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full"
+              >
+                <polygon
+                  points="40,3 160,3 197,40 197,160 160,197 40,197 3,160 3,40"
+                  className="fill-none stroke-primary/35"
+                  strokeWidth="1.25"
+                />
+                <polygon
+                  points="43,11 157,11 189,43 189,157 157,189 43,189 11,157 11,43"
+                  className="fill-none stroke-quaternary"
+                  strokeWidth="3"
+                />
+                <line x1="100" y1="1" x2="100" y2="8" className="stroke-primary" strokeWidth="1.5" />
+                <line x1="100" y1="192" x2="100" y2="199" className="stroke-primary" strokeWidth="1.5" />
+                <line x1="1" y1="100" x2="8" y2="100" className="stroke-primary" strokeWidth="1.5" />
+                <line x1="192" y1="100" x2="199" y2="100" className="stroke-primary" strokeWidth="1.5" />
+              </svg>
             </div>
           </div>
         </div>

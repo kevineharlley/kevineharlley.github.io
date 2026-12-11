@@ -1,105 +1,68 @@
-// ── Shared simulation types ────────────────────────────────────────────────
-// Pure types only — no React, no Three.js runtime dependencies. Both
-// ChipComponents (behavior definitions) and SparkField (execution) import
-// from here to avoid circular dependencies.
+// ── Shared Types for the Cyber-Brain v2 5-Plane Parallax & R3F Engine ──────
 
-import type * as THREE from "three";
+import type { BrainRegionId } from "@/data/types";
+import type { Accent } from "@/lib/accent";
+import type { BrainContourDomainId } from "./brainContours";
 
-export type Vec3 = [number, number, number];
+export type BrainDomainId = BrainContourDomainId;
+export type { BrainRegionId };
 
-export type SparkKind = "spark" | "command" | "return" | "multiplexed";
-
-export interface SparkEffect {
-  color: THREE.Color;
-  energyOp: (energy: number) => number;
-  boostFrames: number;
-  dwellSeconds?: number;
+export interface BrainSceneProps {
+  /** Externally previewed/focused macro domain from the Glass HUD switcher. */
+  activeDomainId?: BrainDomainId | null;
+  /** Externally previewed/focused interior brain region. */
+  activeRegionId?: BrainRegionId | null;
+  /** Fired on pointer hover/unhover over one of the 10 cortical/brainstem silicon dies. */
+  onDomainChange?: (domain: BrainDomainId | null) => void;
+  /** Fired when a user clicks a 3D lobe die to navigate to its target portfolio section. */
+  onDomainSelect?: (domain: BrainDomainId, regionId?: BrainRegionId) => void;
+  /** Fired once WebGL mounts and all 4 Cyber-Brain WebP maps finish uploading. */
+  onReady?: () => void;
 }
 
-// The mutable packet state owned by SparkField. Passed to behaviors on arrival.
-export interface SparkSlot {
-  active: boolean;
-  kind: SparkKind;
-  currentNode: number;
-  nextNode: number;
-  progress: number;
-  energy: number;
-  boostFrames: number;
-  history: number[];
-  flicker: number;
-  color: THREE.Color;
-  routeNonce: number;
-  absorbed?: { chipIndex: number; entryPin: number; remaining: number };
-  /** seconds spent below the surface; teleports home if it exceeds the cap */
-  deepTime?: number;
+export interface ResolvedThemePalette {
+  primary: string;
+  secondary: string;
+  tertiary: string;
+  quaternary: string;
+  quinary: string;
+  voidColor: string;
+  surfaceColor: string;
+  boardColor: string;
+  isLight: boolean;
 }
 
-// Minimal interface for the shared sim state that behaviors need access to.
-export interface SimContext {
-  paused: { value: boolean };
-  togglePaused: () => void;
-}
+export const DOMAIN_ACCENT_MAP: Record<BrainDomainId, Accent> = {
+  frontal: "primary",
+  parietal: "secondary",
+  temporal: "tertiary",
+  occipital: "quaternary",
+  hub: "quinary",
+};
 
-// What SparkField hands to a behavior when it fires
-export interface SparkContext {
-  slot: SparkSlot;
-  simRefs: SimContext;
-  spawn: (kind: SparkKind, node: number, energy: number) => void;
-}
+export const DOMAIN_INDEX_MAP: Record<BrainDomainId, 0 | 1 | 2 | 3 | 4> = {
+  frontal: 0,
+  parietal: 1,
+  temporal: 2,
+  occipital: 3,
+  hub: 4,
+};
 
-// A component's behavioral contract. Implement only what the component needs.
-export interface ComponentBehavior {
-  // Passive transform applied when a spark passes through (capacitor, transistor)
-  effect?: SparkEffect;
+export const REGION_INDEX_MAP: Record<BrainRegionId, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
+  thalamus: 0,
+  frontal: 1,
+  parietal: 2,
+  temporal: 3,
+  occipital: 4,
+  hippocampus: 5,
+  cerebellum: 6,
+  brainstem: 7,
+};
 
-  // Arrival handler. Return "consumed" to retire the spark, "continue" to keep routing.
-  onArrive?: (ctx: SparkContext) => "consumed" | "continue";
-
-  // Periodic packet source (input, command, outlet seed)
-  spawner?: { intervalSeconds: number; kind: SparkKind; energy: number };
-
-  // Per-frame tick for stateful behaviors (mux timeout, etc.)
-  onUpdate?: (delta: number, ctx: Omit<SparkContext, "slot">) => void;
-
-  // Click interaction
-  onClick?: (simRefs: SimContext) => void;
-}
-
-// ── Declarative component model ────────────────────────────────────────────
-
-export type PortSide = "top" | "bottom" | "left" | "right";
-export type PortRole = "in" | "out" | "io";
-
-// Where a connection fan terminates.
-//  - "rail":      converge to the nearest board rail (chips)
-//  - "component": fan directly to a partner component's edge (mux)
-//  - "railEnd":   anchor a rail-end device to one end of a horizontal rail
-export type ConnectionTarget =
-  | { to: "rail" }
-  | { to: "component"; id: string; side: PortSide }
-  | { to: "railEnd"; rail: "top" | "bottom"; end: "start" | "end" };
-
-// Declarative routing metadata. Every component declares its connections in
-// createBoard() (devices.ts); the single dispatcher in circuitLayout.ts
-// executes them — no per-kind routing blocks. Fields are interpreted per
-// target: side/bandDir/shoulderLen/bandSpacing for "rail"; side/group/
-// laneCount/bandDir/bandStart/bandStep/shoulderLen/elbowOffset for "component";
-// none beyond target for "railEnd".
-export interface ConnectionSpec {
-  target: ConnectionTarget;
-  /** side of the OWNING component the fan leaves from */
-  side?: PortSide;
-  /** mux lane group — drives Port.group for mux behavior */
-  group?: number;
-  bandDir?: 1 | -1;
-  laneCount?: number;
-  shoulderLen?: number;
-  elbowOffset?: number;
-  bandStart?: number;
-  bandStep?: number;
-  bandSpacing?: number;
-}
-
-export const MUX_DEVICE = -1;
-/** Sentinel for components that packets never get absorbed into (passives, rail devices). */
-export const PASSIVE_DEVICE = -2;
+export const MACRO_TO_DEFAULT_REGION: Record<BrainDomainId, BrainRegionId> = {
+  hub: "thalamus",
+  frontal: "frontal",
+  parietal: "parietal",
+  temporal: "temporal",
+  occipital: "occipital",
+};

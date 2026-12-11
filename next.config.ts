@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   experimental: {
-    optimizePackageImports: ["react-icons"],
+    agentUpgrade: "security",
+    optimizePackageImports: ["react-icons", "@react-three/drei"],
     useTypeScriptCli: true,
   },
 };

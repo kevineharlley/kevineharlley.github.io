@@ -1,62 +1,87 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-export function useActiveSectionObserver(sectionIds: string[]) {
+export function useActiveSectionObserver(sectionIds: readonly string[]) {
   const [activeSection, setActiveSection] = useState<string | null>(null);
-  const observer = useRef<IntersectionObserver | null>(null);
-  const intersectionRatios = useRef<Map<string, number>>(new Map());
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const intersectingMap = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    // Disconnect any existing observer
-    if (observer.current) {
-      observer.current.disconnect();
-    }
+    observerRef.current?.disconnect();
+    intersectingMap.current.clear();
 
-    // Create a new observer
-    observer.current = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          intersectionRatios.current.set(entry.target.id, entry.intersectionRatio);
-        });
+    const computeActive = () => {
+      if (window.scrollY < window.innerHeight * 0.45) {
+        setActiveSection(null);
+        return;
+      }
 
-        let bestId: string | null = null;
-        let bestRatio = 0;
+      if (
+        sectionIds.length > 0 &&
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48
+      ) {
+        setActiveSection(sectionIds[sectionIds.length - 1]);
+        return;
+      }
 
-        // Iterate through sectionIds to maintain top-to-bottom page order priority.
-        // We use >= so that if two sections have identical high intersection ratios 
-        // (like when a short bottom section and a tall section are both on screen),
-        // the one further down the page is selected.
-        sectionIds.forEach((id) => {
-          const ratio = intersectionRatios.current.get(id) || 0;
-          if (ratio > 0 && ratio >= bestRatio) {
-            bestRatio = ratio;
-            bestId = id;
-          }
-        });
+      let bestId: string | null = null;
+      let bestRatio = 0;
 
-        if (bestId) {
-          setActiveSection(bestId);
+      for (const id of sectionIds) {
+        const ratio = intersectingMap.current.get(id) ?? 0;
+        if (ratio > 0 && ratio >= bestRatio) {
+          bestRatio = ratio;
+          bestId = id;
         }
+      }
+
+      if (bestId) {
+        setActiveSection(bestId);
+      }
+    };
+
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          intersectingMap.current.set(
+            entry.target.id,
+            entry.isIntersecting ? Math.max(entry.intersectionRatio, 0.01) : 0
+          );
+        }
+        computeActive();
       },
-      { 
-        // Small offset to account for the fixed navbar
-        rootMargin: "-80px 0px 0px 0px", 
-        // Track intersection ratio in 10% increments for smooth active state swapping
-        threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] 
+      {
+        rootMargin: "-18% 0px -65% 0px",
+        threshold: [0, 0.05, 0.15],
       }
     );
 
-    // Observe all the sections
-    sectionIds.forEach((id) => {
+    for (const id of sectionIds) {
       const element = document.getElementById(id);
       if (element) {
-        observer.current?.observe(element);
+        observerRef.current.observe(element);
       }
-    });
+    }
 
-    // Cleanup on unmount
-    return () => observer.current?.disconnect();
+    const handleScroll = () => {
+      if (window.scrollY < window.innerHeight * 0.45) {
+        setActiveSection(null);
+      } else if (
+        sectionIds.length > 0 &&
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48
+      ) {
+        setActiveSection(sectionIds[sectionIds.length - 1]);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
+    return () => {
+      observerRef.current?.disconnect();
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, [sectionIds]);
 
   return activeSection;

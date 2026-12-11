@@ -1,17 +1,25 @@
-"use client";
-
+import Image from "next/image";
 import type { WorkExperience } from "@/data/workExperience";
 import { ACCENT_BG_SOFT, ACCENT_BORDER, ACCENT_CHIP_BORDER, ACCENT_GLOW, ACCENT_TEXT } from "@/lib/accent";
 
-import Image from "next/image";
-
 interface ExperienceCardProps extends WorkExperience {
   isActive: boolean;
+  panelId?: string;
   onToggle: () => void;
 }
 
 export function ExperienceCard({
-  company, role, dateRange, summary, details, logo, icon: Icon, accent, isActive, onToggle
+  company,
+  role,
+  dateRange,
+  summary,
+  details,
+  logo,
+  icon: Icon,
+  accent,
+  isActive,
+  panelId,
+  onToggle,
 }: ExperienceCardProps) {
   return (
     <div
@@ -22,36 +30,47 @@ export function ExperienceCard({
           className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 border ${ACCENT_BORDER[accent]} ${ACCENT_BG_SOFT[accent]}`}
         >
           {logo ? (
-            <Image src={logo} alt={`${company} logo`} width={32} height={32} className="max-w-8 max-h-8 object-contain" unoptimized />
+            <Image
+              src={logo}
+              alt={`${company} logo`}
+              width={36}
+              height={36}
+              className="max-w-9 max-h-9 object-contain"
+              unoptimized
+            />
           ) : (
-            Icon && <Icon className={`text-xl ${ACCENT_TEXT[accent]}`} />
+            Icon && <Icon aria-hidden="true" className={`text-xl ${ACCENT_TEXT[accent]}`} />
           )}
         </div>
         <div>
-          <h4 className="font-semibold text-slate-100">{company}</h4>
-          <span className={`text-md mt-0.5 block ${ACCENT_TEXT[accent]} opacity-80`}>{role}</span>
-          {dateRange && <span className="text-sm text-slate-400 block">{dateRange}</span>}
+          <h3 className="font-semibold text-fg-strong text-base">{company}</h3>
+          <span className={`text-base font-medium mt-0.5 block ${ACCENT_TEXT[accent]}`}>{role}</span>
+          {dateRange && <span className="text-sm text-fg-muted block">{dateRange}</span>}
         </div>
       </div>
-      
-      <p className="text-slate-400 text-sm leading-relaxed mt-2">{summary}</p>
-      
-      <div className={`mt-4 pt-4 border-t border-slate-700/50 md:hidden ${isActive ? "block" : "hidden"}`}>
-        <ul className="space-y-2">
-          {details.map((item, i) => (
-            <li key={i} className="text-slate-400 text-sm leading-relaxed flex gap-2">
-              <span className={ACCENT_TEXT[accent]}>▸</span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      
+
+      <p className="text-fg text-sm leading-relaxed mt-2">{summary}</p>
+
+      {isActive && (
+        <div className="mt-4 pt-4 border-t border-border-subtle md:hidden">
+          <ul className="space-y-2">
+            {details.map((item, i) => (
+              <li key={i} className="text-fg text-sm leading-relaxed flex gap-2">
+                <span aria-hidden="true" className={ACCENT_TEXT[accent]}>▸</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="mt-auto pt-4">
         <button
+          type="button"
           onClick={onToggle}
-          className={`text-sm font-medium underline underline-offset-2 opacity-70 hover:opacity-100 transition-opacity ${ACCENT_TEXT[accent]}`}
           aria-expanded={isActive}
+          aria-controls={panelId}
+          className={`min-h-9 text-sm font-medium underline underline-offset-4 hover:opacity-80 transition-opacity cursor-pointer ${ACCENT_TEXT[accent]}`}
         >
           {isActive ? "Collapse ↑" : "View Details ↓"}
         </button>

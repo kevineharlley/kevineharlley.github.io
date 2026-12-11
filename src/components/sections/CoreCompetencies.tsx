@@ -1,30 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { PageSection } from "@/components/ui/PageSection";
 import { CompetencyCard } from "@/components/ui/CompetencyCard";
-import { coreCompetencies, competencyAreaMeta, competencyAreaOrder } from "@/data";
+import { PageSection } from "@/components/ui/PageSection";
+import { competencyAreaMeta, competencyAreaOrder, coreCompetencies, SECTION_BY_ID } from "@/data";
 import type { CompetencyArea } from "@/data/types";
 import { ACCENT_CHIP_BORDER, ACCENT_TEXT } from "@/lib/accent";
-
-// Helper to chunk the array into rows of 3
-const chunkArray = <T,>(arr: T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(arr.length / size) }, (_, i) =>
-    arr.slice(i * size, i * size + size)
-  );
+import { chunkArray } from "@/lib/chunkArray";
 
 export function CoreCompetencies() {
   const [activeArea, setActiveArea] = useState<CompetencyArea | null>(null);
-  
   const rows = chunkArray(competencyAreaOrder, 3);
 
   return (
-    <PageSection id="Competencies" title="Core Competencies" accent="primary" className="circuit-bg bg-linear-180 from-surface to-surface-2">
+    <PageSection
+      {...SECTION_BY_ID.Competencies}
+    >
       <div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-6">
         {rows.map((row, rowIndex) => {
-          const isRowActive = row.includes(activeArea as CompetencyArea);
+          const isRowActive = activeArea !== null && row.includes(activeArea);
           const activeMeta = isRowActive && activeArea ? competencyAreaMeta[activeArea] : null;
-          const activeSkills = isRowActive && activeArea ? coreCompetencies.filter((c) => c.area === activeArea).sort((a, b) => b.level - a.level) : [];
+          const activeSkills =
+            isRowActive && activeArea
+              ? coreCompetencies
+                  .filter((c) => c.area === activeArea)
+                  .sort((a, b) => b.level - a.level)
+              : [];
 
           return (
             <div key={rowIndex} className="flex flex-col gap-6">
@@ -39,29 +40,39 @@ export function CoreCompetencies() {
                       accent={meta.accent}
                       skills={skills}
                       isActive={activeArea === area}
+                      panelId={`competency-drawer-${area}`}
                       onToggle={() => setActiveArea(activeArea === area ? null : area)}
                     />
                   );
                 })}
               </div>
 
-              {isRowActive && activeMeta && (
-                <div className={`hidden md:block w-full chip-card ${ACCENT_CHIP_BORDER[activeMeta.accent]} rounded-lg p-8 transition-all duration-300`}>
-                   <h4 className={`text-lg font-semibold mb-4 ${ACCENT_TEXT[activeMeta.accent]}`}>
-                      {activeMeta.label} — All Skills
-                   </h4>
-                   <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
-                     {activeSkills.map((skill) => (
-                       <li key={skill.id} className="text-slate-400 text-sm flex justify-between gap-2 border-b border-slate-700/50 pb-1">
-                         <div className="flex gap-2">
-                           <span className={ACCENT_TEXT[activeMeta.accent]}>▸</span>
-                           <span>{skill.name}</span>
-                         </div>
-                         <span className="opacity-50 text-xs mt-0.5">Lvl {skill.level}</span>
-                       </li>
-                     ))}
-                   </ul>
-                </div>
+              {isRowActive && activeArea && activeMeta && (
+                <section
+                  id={`competency-drawer-${activeArea}`}
+                  aria-label={`${activeMeta.label} all skills`}
+                  className={`hidden md:block w-full chip-card ${ACCENT_CHIP_BORDER[activeMeta.accent]} rounded-lg p-8 transition-all duration-300`}
+                >
+                  <h3 className={`text-lg font-semibold mb-4 ${ACCENT_TEXT[activeMeta.accent]}`}>
+                    {activeMeta.label} — All Skills
+                  </h3>
+                  <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
+                    {activeSkills.map((skill) => (
+                      <li
+                        key={skill.id}
+                        className="text-fg text-sm flex justify-between gap-2 border-b border-border-subtle pb-1"
+                      >
+                        <div className="flex gap-2">
+                          <span aria-hidden="true" className={ACCENT_TEXT[activeMeta.accent]}>▸</span>
+                          <span>{skill.name}</span>
+                        </div>
+                        <span className="text-fg-muted text-xs font-mono mt-0.5 shrink-0">
+                          Lvl {skill.level}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
             </div>
           );

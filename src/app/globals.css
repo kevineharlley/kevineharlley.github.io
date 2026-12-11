@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
-/* ── Crystal / Chip architecture theme ─────────────────────────────────────
+/* ── Crystal / Brain-Silicon architecture theme ─────────────────────────────
    Primary     (sunlit gold)      — categorizes technical/engineering data   — light #ffb830 / plain #f8ab1c / dark #a56c00
-   Secondary   (moonlight purple) — categorizes business/enterprise data    — light #a855f7 / plain #8c2cfb / dark #6100e0
+   Secondary   (moonlight purple) — categorizes business/enterprise data     — light #a855f7 / plain #8c2cfb / dark #6100e0
    Tertiary    (natural green)    — categorizes creative/leadership data     — light #3ddc68 / plain #17c94b / dark #089b0d
-   quarternary (ocean teal)       — structural/brand text (headings, nav)   — light #75f6e1 / plain #2be8c9 / dark #01836e
-   quinary     (electric coral)   — complementary accent to quarternary     — light #ff639c / plain #ff005d / dark #e91563
+   Quaternary  (ocean teal)       — structural/brand text (headings, nav)    — light #75f6e1 / plain #2be8c9 / dark #01836e
+   Quinary     (electric coral)   — complementary accent to quaternary       — light #ff639c / plain #ff005d / dark #e91563
                                      (light mode flame tangerine: #ea580c / #ff7a1a / #9a3412)
 
-   The plain shade is what components use day-to-day; the light/dark toggle
-   (see [data-theme] below) swaps it for the light or dark endpoint. The
-   -light/-dark tokens stay directly available for decorative one-offs
-   (glows, gradients) that shouldn't react to the toggle.
-   ─────────────────────────────────────────────────────────────────────── */
+   The plain shade powers borders, glows, fills, and 3D shaders; the -fg tokens
+   guarantee WCAG AA (>= 4.5:1) foreground text contrast on dark and light surfaces.
+   ───────────────────────────────────────────────────────────────────────── */
 @theme {
+  /* Zero-overhead native system font stacks */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Mono", Consolas, "Liberation Mono", "Courier New", monospace;
+
   /* Crystal palette */
   --color-primary-light: #ffb830;
   --color-primary: #f8ab1c;
@@ -24,12 +26,19 @@
   --color-tertiary-light: #3ddc68;
   --color-tertiary: #17c94b;
   --color-tertiary-dark: #089b0d;
-  --color-quarternary-light: #75f6e1;
-  --color-quarternary: #2be8c9;
-  --color-quarternary-dark: #01836e;
+  --color-quaternary-light: #75f6e1;
+  --color-quaternary: #2be8c9;
+  --color-quaternary-dark: #01836e;
   --color-quinary-light: #ff639c;
   --color-quinary: #ff005d;
   --color-quinary-dark: #e91563;
+
+  /* WCAG AA (>= 4.5:1) accent foreground tokens */
+  --color-primary-fg: #ffb830;
+  --color-secondary-fg: #b980ff;
+  --color-tertiary-fg: #3ddc68;
+  --color-quaternary-fg: #2be8c9;
+  --color-quinary-fg: #ff639c;
 
   /* Surfaces */
   --color-void: #06060f;
@@ -39,26 +48,37 @@
   --color-board: #0f4e5f;
   --color-traces: #8c2cfb;
 
-  /* Text */
+  /* Semantic foreground & subtle surface tokens */
   --color-text: #e2e8f0;
   --color-muted: #8a97ab;
-
-  --color-accent-soft-bg-alpha: 0.1;
+  --color-fg-strong: #f1f5f9;
+  --color-fg: #cbd5e1;
+  --color-fg-muted: #94a3b8;
+  --color-border-subtle: rgba(148, 163, 184, 0.22);
+  --color-surface-inset: rgba(148, 163, 184, 0.18);
 }
 
-/* Light/dark mode toggle — swaps accent intensity AND the dark surfaces for a glasslike white theme.
-   Light mode uses the -dark (deeper, more saturated) endpoints since they need to contrast against
-   near-white surfaces; dark mode keeps the brighter -light-leaning "plain" shades for pop on near-black. */
+:root {
+  --accent-soft-bg-alpha: 0.1;
+}
+
+/* Light/dark mode toggle — swaps accent intensity, WCAG AA foregrounds, and dark surfaces for a glasslike white theme. */
 [data-theme="light"] {
   --color-primary: var(--color-primary-dark);
   --color-secondary: var(--color-secondary-dark);
   --color-tertiary: var(--color-tertiary-dark);
-  --color-quarternary: var(--color-quarternary-dark);
+  --color-quaternary: var(--color-quaternary-dark);
   --color-quinary: #ea580c;
   --color-quinary-light: #ff7a1a;
   --color-quinary-dark: #9a3412;
-  --color-board: #65d8b4;
 
+  --color-primary-fg: #8a5600;
+  --color-secondary-fg: #6100e0;
+  --color-tertiary-fg: #067a0a;
+  --color-quaternary-fg: #006e5c;
+  --color-quinary-fg: #c2410c;
+
+  --color-board: #65d8b4;
   --color-void: #d6e4e9;
   --color-bg: #f7f8fc;
   --color-surface: #fcfdff;
@@ -66,7 +86,13 @@
   --color-text: #1e2433;
   --color-muted: #64748b;
 
-  --color-accent-soft-bg-alpha: 0.2;
+  --color-fg-strong: #0f172a;
+  --color-fg: #334155;
+  --color-fg-muted: #475569;
+  --color-border-subtle: rgba(15, 23, 42, 0.15);
+  --color-surface-inset: rgba(15, 23, 42, 0.12);
+
+  --accent-soft-bg-alpha: 0.16;
 }
 
 /* Frosted glass card reads as white instead of near-black in light mode. */
@@ -83,58 +109,23 @@
   border-color: rgb(from var(--color-tertiary) r g b / 0.55);
 }
 
-[data-theme="light"] .chip-card-quarternary {
-  border-color: rgb(from var(--color-quarternary) r g b / 0.55);
+[data-theme="light"] .chip-card-quaternary {
+  border-color: rgb(from var(--color-quaternary) r g b / 0.55);
 }
 
 [data-theme="light"] .chip-card-quinary {
   border-color: rgb(from var(--color-quinary) r g b / 0.55);
 }
 
-/* Body-copy grays are hardcoded Tailwind slate/white/black utilities, not theme
-   tokens, so they're inverted explicitly here rather than via a CSS variable. */
-[data-theme="light"] .text-slate-100 {
-  color: #0f172a;
-}
-
-[data-theme="light"] .text-slate-200 {
-  color: #1e293b;
-}
-
-[data-theme="light"] .text-slate-300 {
-  color: #334155;
-}
-
-[data-theme="light"] .text-slate-400 {
-  color: #475569;
-}
-
-[data-theme="light"] .text-slate-600 {
-  color: #94a3b8;
-}
-
-[data-theme="light"] .bg-slate-700 {
-  background-color: #cbd5e1;
-}
-
-[data-theme="light"] .border-slate-700 {
-  border-color: #cbd5e1;
-}
-
-[data-theme="light"] .text-white {
-  color: #0f172a;
-}
-
-[data-theme="light"] .bg-black\/20 {
-  background-color: rgb(15 23 42 / 0.06);
-}
-
-[data-theme="light"] .hover\:text-slate-200:hover {
-  color: #1e293b;
-}
-
 html {
-  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-quaternary) var(--color-void);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -168,23 +159,23 @@ body {
 
 /* ── Soft accent background utilities ───────────────────────────────────── */
 .bg-primary-soft {
-  background-color: rgb(from var(--color-primary) r g b / var(--color-accent-soft-bg-alpha));
+  background-color: rgb(from var(--color-primary) r g b / var(--accent-soft-bg-alpha));
 }
 
 .bg-secondary-soft {
-  background-color: rgb(from var(--color-secondary) r g b / var(--color-accent-soft-bg-alpha));
+  background-color: rgb(from var(--color-secondary) r g b / var(--accent-soft-bg-alpha));
 }
 
 .bg-tertiary-soft {
-  background-color: rgb(from var(--color-tertiary) r g b / var(--color-accent-soft-bg-alpha));
+  background-color: rgb(from var(--color-tertiary) r g b / var(--accent-soft-bg-alpha));
 }
 
-.bg-quarternary-soft {
-  background-color: rgb(from var(--color-quarternary) r g b / var(--color-accent-soft-bg-alpha));
+.bg-quaternary-soft {
+  background-color: rgb(from var(--color-quaternary) r g b / var(--accent-soft-bg-alpha));
 }
 
 .bg-quinary-soft {
-  background-color: rgb(from var(--color-quinary) r g b / var(--color-accent-soft-bg-alpha));
+  background-color: rgb(from var(--color-quinary) r g b / var(--accent-soft-bg-alpha));
 }
 
 /* ── Glow text utilities ────────────────────────────────────────────────── */
@@ -206,10 +197,10 @@ body {
     0 0 18px rgb(from var(--color-tertiary) r g b / 0.3);
 }
 
-.glow-quarternary {
+.glow-quaternary {
   text-shadow:
-    0 0 6px rgb(from var(--color-quarternary) r g b / 0.55),
-    0 0 18px rgb(from var(--color-quarternary) r g b / 0.3);
+    0 0 6px rgb(from var(--color-quaternary) r g b / 0.55),
+    0 0 18px rgb(from var(--color-quaternary) r g b / 0.3);
 }
 
 .glow-quinary {
@@ -230,8 +221,8 @@ body {
   text-shadow: 0 0 4px rgb(from var(--color-tertiary) r g b / 0.8);
 }
 
-[data-theme="light"] .glow-quarternary {
-  text-shadow: 0 0 2px rgb(from var(--color-quarternary) r g b / 0.8);
+[data-theme="light"] .glow-quaternary {
+  text-shadow: 0 0 2px rgb(from var(--color-quaternary) r g b / 0.8);
 }
 
 [data-theme="light"] .glow-quinary {
@@ -244,6 +235,28 @@ body {
   background: rgba(13, 13, 30, 0.82);
   backdrop-filter: blur(14px);
   border: 2px solid rgb(from var(--color-primary) r g b / 0.18);
+}
+
+/* Frosted section container letting the 3D Cyber-Brain dive shine around cards */
+.neural-section-shell {
+  background: rgba(8, 10, 22, 0.68);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+}
+
+[data-theme="light"] .neural-section-shell {
+  background: rgba(247, 249, 253, 0.82);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.1);
+}
+
+.neural-readability-scrim {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgb(from var(--color-void) r g b / 0.56) 0%,
+    rgb(from var(--color-void) r g b / 0.28) 58%,
+    transparent 92%
+  );
 }
 
 /* Corner-notch decoration mimicking IC package corners */
@@ -289,17 +302,17 @@ body {
   background: var(--color-tertiary);
 }
 
-/* quarternary-variant corner */
-.chip-card-quarternary {
-  border-color: rgb(from var(--color-quarternary) r g b / 0.22);
+/* Quaternary-variant corner */
+.chip-card-quaternary {
+  border-color: rgb(from var(--color-quaternary) r g b / 0.22);
 }
 
-.chip-card-quarternary::before,
-.chip-card-quarternary::after {
-  background: var(--color-quarternary);
+.chip-card-quaternary::before,
+.chip-card-quaternary::after {
+  background: var(--color-quaternary);
 }
 
-/* quinary-variant corner */
+/* Quinary-variant corner */
 .chip-card-quinary {
   border-color: rgb(from var(--color-quinary) r g b / 0.22);
 }
@@ -335,7 +348,7 @@ body {
       transparent 0%,
       var(--color-secondary-dark) 20%,
       var(--color-primary-dark) 40%,
-      var(--color-quarternary-dark) 60%,
+      var(--color-quaternary-dark) 60%,
       var(--color-quinary-dark) 75%,
       var(--color-tertiary-dark) 85%,
       transparent 100%);
@@ -359,47 +372,26 @@ body {
 }
 
 .pulse-node {
+  --glow-color: var(--color-primary);
   animation: pulse-glow 2.4s ease-in-out infinite;
 }
 
-/* ── Octagonal headshot clip (chip-package silhouette) ──────────────────── */
-.clip-chip {
-  clip-path: polygon(20% 0%, 80% 0%,
-      100% 20%, 100% 80%,
-      80% 100%, 20% 100%,
-      0% 80%, 0% 20%);
+@media (prefers-reduced-motion: reduce) {
+  .trace-line,
+  .pulse-node {
+    animation: none;
+  }
+
+  .interactive-lift {
+    transition: none;
+  }
+
+  .interactive-lift:hover {
+    transform: none;
+  }
 }
 
-/* ── Flip card (experience cards) ────────────────────────────────────────── */
-.flip-card {
-  perspective: 1200px;
-}
-
-.flip-card-inner {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.6s;
-  transform-style: preserve-3d;
-}
-
-.flip-card.is-flipped .flip-card-inner {
-  transform: rotateY(180deg);
-}
-
-.flip-card-front,
-.flip-card-back {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.flip-card-back {
-  transform: rotateY(180deg);
-}
-
-/* ── Vertical Scrollbar styling ──────────────────────────────────────────────────── */
+/* ── Vertical Scrollbar styling ────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -411,11 +403,11 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg,
-      var(--color-quarternary) 0%,
-      var(--color-quarternary-light) 40%,
+      var(--color-quaternary) 0%,
+      var(--color-quaternary-light) 40%,
       var(--color-quinary-light) 50%,
-      var(--color-quarternary-light) 60%,
-      var(--color-quarternary) 100%);
+      var(--color-quaternary-light) 60%,
+      var(--color-quaternary) 100%);
   border-radius: 3px;
 }
 
@@ -426,11 +418,11 @@ body {
 /* Horizontal scroll containers (e.g. the skills grid) get a left-to-right thumb gradient. */
 .scroll-h::-webkit-scrollbar-thumb {
   background: linear-gradient(90deg,
-      var(--color-quarternary) 0%,
-      var(--color-quarternary-light) 40%,
+      var(--color-quaternary) 0%,
+      var(--color-quaternary-light) 40%,
       var(--color-quinary-light) 50%,
-      var(--color-quarternary-light) 60%,
-      var(--color-quarternary) 100%);
+      var(--color-quaternary-light) 60%,
+      var(--color-quaternary) 100%);
 }
 
 .scroll-h::-webkit-scrollbar-thumb:hover {

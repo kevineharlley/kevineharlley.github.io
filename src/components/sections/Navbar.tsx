@@ -1,38 +1,42 @@
 import { AccentDots } from "@/components/ui/AccentDots";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-
-const NAV_LINKS = ["About", "Experience", "Competencies", "Skills", "Portfolio", "Education", "Leadership", "Contact"] as const;
+import type { SectionMeta } from "@/data/types";
 
 type NavbarProps = {
+  sections: readonly SectionMeta[];
   activeSection: string | null;
 };
 
-export function Navbar({ activeSection }: NavbarProps) {
+export function Navbar({ sections, activeSection }: NavbarProps) {
   return (
     <nav
+      data-ui-surface
       aria-label="Main Navigation"
-      className="fixed top-0 left-0 right-0 z-50 flex justify-center py-3 px-4 bg-surface/85 backdrop-blur-lg border-b border-primary/10"
+      className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-2 py-2 px-3 sm:px-6 bg-surface/85 backdrop-blur-lg border-b border-primary/15"
     >
-      <div className="absolute left-4 top-1/2 -translate-y-1/2 hidden md:flex gap-1.5">
-        <AccentDots dotClassName="opacity-70" />
+      <div className="hidden md:flex items-center gap-1.5 shrink-0">
+        <AccentDots dotClassName="opacity-75" />
       </div>
-      <ul className="flex md:flex-wrap justify-start md:justify-center gap-1 overflow-x-auto scroll-h pb-2 md:pb-0 px-2 w-full md:w-auto">
-        {NAV_LINKS.map((id) => {
-          const isActive = activeSection === id;
-          const activeClass = isActive ? "text-quinary glow-quinary font-medium" : "text-quarternary";
+      <ul className="flex md:flex-wrap items-center justify-start md:justify-center gap-1 flex-1 min-w-0 overflow-x-auto scroll-h px-1">
+        {sections.map((section) => {
+          const isActive = activeSection === section.id;
+          const activeClass = isActive
+            ? "text-quinary-fg glow-quinary font-semibold"
+            : "text-quaternary-fg";
           return (
-            <li key={id}>
+            <li key={section.id} className="shrink-0">
               <a
-                href={`#${id}`}
-                className={`block px-4 py-1.5 rounded text-sm tracking-widest hover:text-quinary transition-colors duration-200 ${activeClass}`}
+                href={`#${section.id}`}
+                aria-current={isActive ? "location" : undefined}
+                className={`min-h-11 px-3 sm:px-3.5 rounded text-xs sm:text-sm tracking-widest flex items-center whitespace-nowrap hover:text-quinary-fg transition-colors duration-200 ${activeClass}`}
               >
-                {id.toUpperCase()}
+                {section.navLabel}
               </a>
             </li>
           );
         })}
       </ul>
-      <div className="text-quarternary absolute right-4 top-1/2 -translate-y-1/2">
+      <div className="shrink-0 pl-1">
         <ThemeToggle />
       </div>
     </nav>

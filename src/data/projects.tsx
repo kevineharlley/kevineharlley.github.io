@@ -1,82 +1,117 @@
-import type { Project, ModalId } from "./types";
+import type { Project } from "./types";
 
-export type { Project, ModalId } from "./types";
+export type { Project } from "./types";
 
 export const projects: Project[] = [
   {
+    id: "brain-silicon-portfolio",
+    title: "Brain-Silicon 3D Interactive Portfolio",
+    image: "/images/projects/brain_silicon_hero.webp",
+    description:
+      "Next.js 16 + React Three Fiber architectural portfolio transforming silicon die lithography into an interactive 4-stratum cortical-chiplet-to-cloud 3D stack.",
+    linkHref: "https://github.com/kevineharlley/kevineharlley.github.io",
+    linkText: "View Source",
+    accent: "quaternary",
+    details: [
+      "Engineered a 4-stratum 3D React Three Fiber scene uniting 9 beveled cortical silicon chiplets, dual Fresnel glass interposers, ~220 instanced vertical TSV waveguides, and an animated photonic brain-cloud canopy.",
+      "Authored custom theme-reactive GLSL shaders synchronized live to CSS custom property uniforms across dark obsidian and frosted-quartz light themes without alpha haloing.",
+      "Built a dual Gemini Nano Banana 3 (gemini-nano-banana-3) + deterministic Sharp asset synthesis pipeline outputting channel-packed RGB cortical circuit masks, Sobel surface normals, and instant AVIF/WebP SSR fallbacks.",
+      "Delivered a zero-runtime Next.js 16 static export meeting strict WCAG 2.2 AA contrast ratios, reduced-motion accessibility, and zero-overhead native font typography.",
+    ],
+  },
+  {
     id: "google",
     title: "Google XLS Toolchain",
-    image: "/images/google_macbook.png",
+    image: "/images/projects/google_macbook.webp",
     description: (
       <>
         Assisted in coding Google&apos;s XLS toolchain — a high-level language synthesis toolchain for synthesizable
         hardware design.{" "}
-        <a href="https://github.com/google/xls" target="_blank" rel="noopener noreferrer" className="text-primary">
+        <a
+          href="https://github.com/google/xls"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary-fg underline underline-offset-4 hover:opacity-80"
+        >
           GitHub →
         </a>
       </>
     ),
+    linkHref: "https://github.com/google/xls",
+    linkText: "View on GitHub",
     accent: "primary",
     details: [
-      "Wrote Python code for C++ frontend of the Google XLS toolchain.",
-      "Worked on the higher-level language synthesis toolchain that allows flexible high-level descriptions of functionality to be changed into synthesizable hardware designs.",
-      "Implemented added functionality for translating C++ classes, structs and other operations and language features.",
-      "Presented results of work to Google XLS team.",
+      "Wrote Python code for the C++ frontend of the Google XLS high-level synthesis toolchain.",
+      "Contributed to synthesis passes translating flexible high-level functional descriptions into synthesizable hardware designs.",
+      "Implemented frontend support for translating C++ classes, structs, and related language operations.",
+      "Validated regressions and presented synthesis benchmarks and findings to the Google XLS engineering team.",
     ],
   },
   {
     id: "aiEnergy",
     title: "AI Energy Website",
-    image: "/images/ai_macbook.png",
+    image: "/images/projects/ai_macbook.webp",
     description: (
       <>
-        Improved layout and features of the{" "}
-        <a href="http://www.aienergygroup.com.gh/" target="_blank" rel="noopener noreferrer" className="text-secondary">
+        Redesigned the layout, navigation, and digital presence of the{" "}
+        <a
+          href="https://www.aienergygroup.com.gh/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-secondary-fg underline underline-offset-4 hover:opacity-80"
+        >
           AI Energy Group website
         </a>{" "}
-        over the course of one year.
+        to modernize customer and partner engagement.
       </>
     ),
+    linkHref: "https://www.aienergygroup.com.gh/",
+    linkText: "Visit Site",
     accent: "secondary",
     details: [
-      "Updated company website including integration of social network feeds and improved user interface.",
-      "Managed AI Energy Group's LAN including access control and integration with multiple service providers.",
-      "Monitored overall security of AI's systems including physical & logical setups, reviewing change management processes, etc.",
-      "Provided technical support to staff to facilitate the day-to-day running of the company.",
-      "Maintained operating systems and virtualization platforms, anti-virus programs, emails and cloud storage systems.",
-      "Created backup scripts/jobs, reviewed logs, and managed onsite and offsite backups.",
+      "Refreshed the corporate web architecture and visual hierarchy using HTML, CSS, and WordPress to streamline service discovery.",
+      "Integrated live social media feeds and newsroom updates to keep stakeholder communications current.",
+      "Improved responsive page layouts and content delivery workflows for non-technical editorial staff.",
     ],
   },
   {
     id: "vendor-tracking",
     title: "DePauw Senior Project",
-    image: "/images/miihor_macbook.png",
-    description: "Vendor-tracking system built for my Computer Science major at DePauw University.",
+    image: "/images/projects/miihor_macbook.webp",
+    description: "Full-stack vendor and procurement tracking platform built as my Computer Science senior capstone at DePauw University.",
     linkHref: "https://github.com/kevineharlley/Vendor-Tracking",
     linkText: "View on GitHub",
     accent: "tertiary",
+    details: [
+      "Designed a relational database schema modeling vendor profiles, contract statuses, and procurement histories.",
+      "Implemented searchable CRUD dashboards and role-aligned workflows for tracking vendor deliverables and renewals.",
+      "Delivered full technical documentation, testing, and live capstone presentation for the Computer Science department.",
+    ],
   },
   {
     id: "qstodian",
     title: "Qstodian Website",
-    image: "/images/qstodian_macbook.png",
+    image: "/images/projects/qstodian_macbook.webp",
     description: (
       <>
-        Assisted in developing the Qstodian website for its company launch in 2019.{" "}
-        <a href="https://www.qstodian.co/" target="_blank" rel="noopener noreferrer" className="text-primary">
+        Developed the public launch website and product showcase for Qstodian&apos;s 2019 smart-facility debut.{" "}
+        <a
+          href="https://www.qstodian.co/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary-fg underline underline-offset-4 hover:opacity-80"
+        >
           qstodian.co →
         </a>
       </>
     ),
+    linkHref: "https://www.qstodian.co/",
+    linkText: "Visit Site",
     accent: "primary",
     details: [
-      "Designed and developed the company website using WordPress with assistance from the head graphic designer.",
-      "Planned and executed the launch of the company and its flagship product, QTotal.",
-      "Researched prospective customers and designed the customer development plan.",
-      "Programmed key features of the company's tablet software using C++.",
-      "Tested the company's externally created management software and provided recommendations to fix bugs and improve performance.",
-      "Installed Qstodian's pilot system for various clients and evaluated initial responses and impressions.",
-      "Coordinated with the team to contact new customers and set up the company's first three pilots.",
+      "Designed and developed the public company website in WordPress in close collaboration with the lead graphic designer.",
+      "Translated brand guidelines and QTotal product positioning into responsive landing pages and pilot inquiry flows.",
+      "Coordinated digital launch readiness alongside product collateral for Qstodian's initial commercial rollout.",
     ],
   },
 ];

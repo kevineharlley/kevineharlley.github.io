@@ -1,12 +1,12 @@
-"use client";
-
-import { PageSection } from "@/components/ui/PageSection";
 import { ExperienceNode } from "@/components/ui/ExperienceNode";
-import { otherExperiences } from "@/data";
+import { PageSection } from "@/components/ui/PageSection";
+import { otherExperiences, SECTION_BY_ID } from "@/data";
 
 export function Leadership() {
   return (
-    <PageSection id="Leadership" title="Leadership" accent="tertiary" className="circuit-bg bg-linear-180 from-bg to-surface">
+    <PageSection
+      {...SECTION_BY_ID.Leadership}
+    >
       <div className="relative z-10 max-w-3xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 items-start">
           {otherExperiences.map((exp) => (

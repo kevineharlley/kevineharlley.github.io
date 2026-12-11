@@ -1,23 +1,30 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-// Binary "bit" toggle for accent intensity — 0 = dark mode, 1 = light mode (surfaces stay dark either way).
+const emptySubscribe = () => () => {};
+
+// Binary "bit" register switch for full dark/light theme selection (0 = dark, 1 = light).
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const { resolvedTheme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Prevent rendering on the server to avoid hydration mismatch
+  // Inert placeholder matching exact dimensions prevents layout shift prior to client mount.
   if (!mounted) {
-    return null;
+    return (
+      <div
+        aria-hidden="true"
+        className="w-16 h-8 rounded-full border border-quaternary/25 bg-quaternary/5"
+      />
+    );
   }
 
-  const isLight = theme === "light";
+  const isLight = resolvedTheme === "light";
 
   return (
     <button
@@ -25,19 +32,25 @@ export function ThemeToggle() {
       onClick={() => setTheme(isLight ? "dark" : "light")}
       role="switch"
       aria-checked={isLight}
-      aria-label={`Switch to ${isLight ? "dark" : "light"} accent mode`}
-      className="relative w-16 h-6 rounded-full border border-quarternary/40 bg-quarternary/10 font-mono text-[0.65rem] text-quarternary transition-colors duration-200"
+      aria-label={isLight ? "Switch to dark theme" : "Switch to light theme"}
+      className="relative w-16 h-8 rounded-full border border-quaternary/40 bg-quaternary/10 font-mono text-xs text-quaternary-fg transition-colors duration-200 cursor-pointer"
     >
-      <span aria-hidden className={`absolute left-1.5 top-1/2 -translate-y-1/2 ${!isLight ? "opacity-100" : "opacity-40"}`}>
+      <span
+        aria-hidden="true"
+        className={`absolute left-2 top-1/2 -translate-y-1/2 ${!isLight ? "opacity-100" : "opacity-45"}`}
+      >
         0
       </span>
-      <span aria-hidden className={`absolute right-1.5 top-1/2 -translate-y-1/2 ${isLight ? "opacity-100" : "opacity-40"}`}>
+      <span
+        aria-hidden="true"
+        className={`absolute right-2 top-1/2 -translate-y-1/2 ${isLight ? "opacity-100" : "opacity-45"}`}
+      >
         1
       </span>
       <span
-        aria-hidden
-        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-quarternary transition-transform duration-200 ${
-          isLight ? "translate-x-10" : "translate-x-0"
+        aria-hidden="true"
+        className={`absolute top-0.5 left-0.5 w-6.5 h-6.5 rounded-full bg-quaternary transition-transform duration-200 ${
+          isLight ? "translate-x-8" : "translate-x-0"
         }`}
       />
     </button>

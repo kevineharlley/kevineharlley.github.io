@@ -4,15 +4,18 @@
   "private": true,
   "packageManager": "pnpm@9.15.5",
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build"
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "lint": "oxlint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "generate:brain": "node --experimental-strip-types scripts/generate-brain-layers.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
     "maath": "^0.10.8",
-    "next": "^16.4.2",
+    "next": "^16.5.1",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -20,11 +23,14 @@
     "three": "^0.186.1"
   },
   "devDependencies": {
+    "@google/genai": "^3.8.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.186.0",
+    "oxlint": "^1.97.0",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
   }

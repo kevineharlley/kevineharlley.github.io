@@ -1,12 +1,12 @@
 import type { Accent, CompetencyArea, CoreCompetency } from "./types";
 
-export const competencyAreaMeta: Record<CompetencyArea, { label: string; accent: Accent; order: number }> = {  
+export const competencyAreaMeta: Record<CompetencyArea, { label: string; accent: Accent; order: number }> = {
+  leadership: { label: "LEADERSHIP & ENTREPRENEURSHIP", accent: "tertiary", order: 1 },
   product: { label: "PRODUCT & SOFTWARE DEVELOPMENT", accent: "secondary", order: 2 },
   consulting: { label: "CONSULTING & BUSINESS ANALYSIS", accent: "primary", order: 3 },
-  leadership: { label: "LEADERSHIP & ENTREPRENEURSHIP", accent: "tertiary", order: 1 },
   itops: { label: "TECHNICAL SUPPORT & IT OPERATIONS", accent: "secondary", order: 4 },
-  media: { label: "MEDIA & HUMAN-MACHINE INTERACTION", accent: "primary", order: 5 },
-  research: { label: "RESEARCH & ANALYTICS", accent: "tertiary", order: 5 },  
+  research: { label: "RESEARCH & ANALYTICS", accent: "tertiary", order: 5 },
+  media: { label: "MEDIA & HUMAN-MACHINE INTERACTION", accent: "primary", order: 6 },
 };
 
 export const competencyAreaOrder: CompetencyArea[] = (
@@ -107,4 +107,3 @@ export const coreCompetencies: CoreCompetency[] = [
   { id: "interactive-media", name: "Interactive Media", level: 3, area: "media" },
   { id: "digital-storytelling", name: "Digital Storytelling", level: 3, area: "media" },
 ];
-

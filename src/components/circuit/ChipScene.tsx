@@ -1,181 +1,341 @@
 "use client";
 
-// ── ChipScene: composition root ────────────────────────────────────────────
-// Assembles the Canvas, lights, board renderer, spark simulation, and camera.
-// All behavior logic lives in ChipComponents; all layout lives in circuitLayout.
+// ── ChipScene: Persistent Cyber-Brain v2 + 8-Region Silicon-Neuron R3F Root ─
+// Features:
+//   • Continuous `56° -> 40°` dorsal Hero -> Central Fissure Dive -> 8-Region 3D Spline Rig
+//   • Aspect-aware framing & automatic mobile (< 768px) DPR/geometry tiering
+//   • Scroll-safe `eventSource={document.body}` raycasting (`[data-ui-surface]` yields)
+//   • `prefers-reduced-motion` demand framing with clean static regional camera snaps
+//   • Single-pass HDR `<Bloom mipmapBlur luminanceThreshold={1.05} />` over alpha canvas
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, Scanline, Vignette } from "@react-three/postprocessing";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import * as THREE from "three";
-import { buildBoard } from "./BoardRenderer";
-import { createSimulation, SimulationContext } from "./circuitComponents";
-import type { ComponentBehavior } from "./types";
-import { BoardRenderer } from "./BoardRenderer";
-import { SparkField } from "./SparkField";
-import { syncPaletteFromCSS } from "./Devices";
-import { useTheme } from "next-themes";
+import { Canvas, useFrame, useThree, type RootState } from "@react-three/fiber";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { damp, damp3 } from "maath/easing";
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
+import { Vector3 } from "three";
+import {
+  getTransientDiveState,
+  subscribeTransientDive,
+} from "@/lib/brainDiveStore";
+import { BrainSiliconStack } from "./BrainSiliconStack";
+import {
+  buildBrainAxonNetwork,
+  sampleCameraPoseAtStop,
+} from "./neurons/splinePath";
+import { SiliconNeuronNetwork } from "./SiliconNeuronNetwork";
+import type { BrainSceneProps } from "./types";
 
-// ── Camera rig ─────────────────────────────────────────────────────────────
+// ── Reduced-motion external store (React 19 hydration-safe) ────────────────
 
-function CameraRig() {
-  const { camera } = useThree();
-  const mouse = useRef({ x: 0, y: 0 });
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const mql = window.matchMedia(REDUCED_MOTION_QUERY);
+  mql.addEventListener("change", callback);
+  return () => mql.removeEventListener("change", callback);
+}
+
+function getReducedMotionSnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function getReducedMotionServerSnapshot(): boolean {
+  return false;
+}
+
+// ── Error Boundary for WebGL Unsupported / Context Crash ───────────────────
+
+interface WebGLErrorBoundaryProps {
+  children: ReactNode;
+}
+
+interface WebGLErrorBoundaryState {
+  hasError: boolean;
+}
+
+class WebGLErrorBoundary extends Component<
+  WebGLErrorBoundaryProps,
+  WebGLErrorBoundaryState
+> {
+  constructor(props: WebGLErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): WebGLErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Silent fallback: Hero's <picture> backdrop remains visible
+  }
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
+// ── 9-Stop Dorsal-to-Subcortical 3D Spline Camera Rig ──────────────────────
+
+const DESIRED_CAM = new Vector3();
+const DESIRED_TARGET = new Vector3();
+const VIEW_FWD = new Vector3();
+const VIEW_RIGHT = new Vector3();
+const VIEW_UP = new Vector3();
+const WORLD_UP = new Vector3(0, 1, 0);
+
+function NeuralSplineCameraRig({
+  reducedMotion,
+  isMobile,
+}: {
+  reducedMotion: boolean;
+  isMobile: boolean;
+}) {
+  const { camera, size, invalidate } = useThree();
+  const curves = useMemo(() => buildBrainAxonNetwork(true), []);
+
+  const currentCamRef = useRef(new Vector3(0, 11.4, 8.0));
+  const currentTargetRef = useRef(new Vector3(0, -0.15, 0.22));
+  const pointerRef = useRef({ x: 0, y: 0, active: false });
+  const initializedRef = useRef(false);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      mouse.current.x = (e.clientX / window.innerWidth - 0.5) * 2;
-      mouse.current.y = -(e.clientY / window.innerHeight - 0.5) * 2;
+    const onPointerMove = (e: PointerEvent) => {
+      pointerRef.current.x =
+        (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      pointerRef.current.y =
+        -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      pointerRef.current.active = true;
     };
-    window.addEventListener("mousemove", onMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMove);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onPointerMove);
   }, []);
 
-  useFrame(() => {
-    camera.position.x += (mouse.current.x * 0.6 - camera.position.x) * 0.04;
-    camera.position.y += (mouse.current.y * 0.6 - camera.position.y) * 0.04;
-    camera.lookAt(0, 0, 0);
+  useEffect(() => {
+    const applyImmediate = () => {
+      const dive = getTransientDiveState();
+      const aspect = size.width / Math.max(1, size.height);
+      sampleCameraPoseAtStop(
+        dive.continuousStop,
+        dive.readingBlend,
+        aspect,
+        isMobile,
+        curves,
+        DESIRED_CAM,
+        DESIRED_TARGET
+      );
+      if (!initializedRef.current || reducedMotion) {
+        initializedRef.current = true;
+        currentCamRef.current.copy(DESIRED_CAM);
+        currentTargetRef.current.copy(DESIRED_TARGET);
+        camera.position.copy(DESIRED_CAM);
+        camera.lookAt(DESIRED_TARGET);
+      }
+      invalidate();
+    };
+
+    applyImmediate();
+    const unsub = subscribeTransientDive(() => {
+      if (reducedMotion) {
+        applyImmediate();
+      } else {
+        invalidate();
+      }
+    });
+    return unsub;
+  }, [camera, curves, invalidate, isMobile, reducedMotion, size.height, size.width]);
+
+  useEffect(() => {
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, invalidate]);
+
+  useFrame((_, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05);
+    const dive = getTransientDiveState();
+    const aspect = size.width / Math.max(1, size.height);
+
+    sampleCameraPoseAtStop(
+      dive.continuousStop,
+      dive.readingBlend,
+      aspect,
+      isMobile,
+      curves,
+      DESIRED_CAM,
+      DESIRED_TARGET
+    );
+
+    // Subtle interior pointer-parallax camera shift when viewing sub-cortical neurons
+    const interiorWeight = Math.max(
+      0,
+      Math.min(1, (dive.continuousStop - 0.55) / 0.4)
+    );
+    if (!reducedMotion && pointerRef.current.active && interiorWeight > 0.01) {
+      VIEW_FWD.subVectors(DESIRED_TARGET, DESIRED_CAM).normalize();
+      VIEW_RIGHT.crossVectors(VIEW_FWD, WORLD_UP).normalize();
+      VIEW_UP.crossVectors(VIEW_RIGHT, VIEW_FWD).normalize();
+      DESIRED_CAM.addScaledVector(
+        VIEW_RIGHT,
+        pointerRef.current.x * 0.14 * interiorWeight
+      );
+      DESIRED_CAM.addScaledVector(
+        VIEW_UP,
+        pointerRef.current.y * 0.09 * interiorWeight
+      );
+    }
+
+    if (reducedMotion) {
+      currentCamRef.current.copy(DESIRED_CAM);
+      currentTargetRef.current.copy(DESIRED_TARGET);
+    } else {
+      const smoothTime = 0.16;
+      damp3(currentCamRef.current, DESIRED_CAM, smoothTime, delta);
+      damp3(currentTargetRef.current, DESIRED_TARGET, smoothTime, delta);
+      void damp;
+    }
+
+    camera.position.copy(currentCamRef.current);
+    camera.lookAt(currentTargetRef.current);
   });
 
   return null;
 }
 
-// ── Environment synchronization ────────────────────────────────────────────
+// ── Main Exported Scene ────────────────────────────────────────────────────
 
-function SceneEnvironment() {
-  const { theme } = useTheme();
-  const { scene } = useThree();
+export function ChipScene({
+  activeDomainId = null,
+  activeRegionId = null,
+  onDomainChange,
+  onDomainSelect,
+  onReady,
+}: BrainSceneProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cleanupContextListenersRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const styles = getComputedStyle(document.documentElement);
-    const voidColor = styles.getPropertyValue("--color-void").trim() || "#06060f";
-    const bg = new THREE.Color(voidColor);
-    scene.background = bg;
-    scene.fog = new THREE.Fog(bg, 22, 45);
-  }, [theme, scene]);
-
-  return null;
-}
-
-function VignettePlane({ alphaMap }: { alphaMap: THREE.Texture }) {
-  const { theme } = useTheme();
-  const [color, setColor] = useState<string>("#06060f");
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const styles = getComputedStyle(document.documentElement);
-    setColor(styles.getPropertyValue("--color-void").trim() || "#06060f");
-  }, [theme]);
-
-  return (
-    <mesh position={[0, 0, -2.6]}>
-      <planeGeometry args={[100, 100]} />
-      <meshStandardMaterial
-        color={color}
-        metalness={0.65}
-        roughness={0.2}
-        transparent
-        alphaMap={alphaMap}
-      />
-    </mesh>
+  const [isInView, setIsInView] = useState(true);
+  const [contextLost, setContextLost] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [eventSource] = useState<HTMLElement | undefined>(() =>
+    typeof document !== "undefined" ? document.body : undefined
   );
-}
 
-// ── Procedural alpha map for vignette plane ────────────────────────────────
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot
+  );
 
-function useProceduralAlphaMap() {
-  return useMemo(() => {
-    const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d")!;
-    const gradient = ctx.createRadialGradient(
-      size / 2,
-      size / 2,
-      0,
-      size / 2,
-      size / 2,
-      size / 2
-    );
-    gradient.addColorStop(0, "white");
-    gradient.addColorStop(1, "black");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-    return new THREE.CanvasTexture(canvas);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
   }, []);
-}
-
-// ── Scene ──────────────────────────────────────────────────────────────────
-
-export function ChipScene() {
-  const alphaMap = useProceduralAlphaMap();
-  const circuit = buildBoard();
-  const simulation = useRef(createSimulation());
-  const { theme } = useTheme();
 
   useEffect(() => {
-    syncPaletteFromCSS();
-    const frame = requestAnimationFrame(() => syncPaletteFromCSS());
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
 
-    const observer = new MutationObserver(() => syncPaletteFromCSS());
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setIsInView(entry.isIntersecting);
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
+  useEffect(() => {
     return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
+      cleanupContextListenersRef.current?.();
+      cleanupContextListenersRef.current = null;
     };
-  }, [theme]);
+  }, []);
 
-  // Behavior registry: every component self-registers the nodes it answers on.
-  const behaviors = useMemo(() => {
-    const map = new Map<number, ComponentBehavior>();
-    circuit.components.forEach((comp) => {
-      comp.behaviorBindings().forEach((node) => map.set(node, comp));
-    });
+  const handleCreated = useCallback(({ gl }: RootState) => {
+    cleanupContextListenersRef.current?.();
+    const canvas = gl.domElement;
 
-    return map;
-  }, [circuit]);
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onRestored = () => {
+      setContextLost(false);
+    };
+
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    cleanupContextListenersRef.current = () => {
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+    };
+  }, []);
 
   return (
-    <SimulationContext.Provider value={simulation.current}>
-      <Canvas
-        camera={{ position: [0, 0, 14], fov: 45 }}
-        dpr={[1, 1.5]}
-        gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
-        onCreated={({ gl }) => {
-          gl.domElement.addEventListener("webglcontextlost", (e) => e.preventDefault());
-        }}
-      >
-        <SceneEnvironment />
-
-        <ambientLight intensity={0.12} />
-        <pointLight position={[0, 0, 8]} intensity={5} color="#ffffff" />
-        <directionalLight position={[6, 8, 10]} intensity={0.9} color="#dfe8ff" />
-
-        <Suspense fallback={null}>
-          <BoardRenderer />
-          <SparkField behaviors={behaviors} />
-          <VignettePlane alphaMap={alphaMap} />
-        </Suspense>
-
-        <EffectComposer>
-          <Bloom
-            luminanceThreshold={0.75}
-            luminanceSmoothing={0.9}
-            height={300}
-            intensity={0.6}
-          />
-          <Scanline density={1.5} opacity={0.14} />
-          <Vignette eskil={false} offset={0.1} darkness={0.55} />
-        </EffectComposer>
-        <CameraRig />
-      </Canvas>
-    </SimulationContext.Provider>
+    <div ref={containerRef} className="relative w-full h-full">
+      {!contextLost && (
+        <WebGLErrorBoundary>
+          <Canvas
+            className="w-full h-full"
+            frameloop={isInView && !reducedMotion ? "always" : "demand"}
+            dpr={isMobile ? [1, 1.25] : [1, 1.75]}
+            eventSource={eventSource}
+            eventPrefix="client"
+            camera={{ position: [0, 11.4, 8.0], fov: 42, near: 0.08, far: 100 }}
+            gl={{
+              antialias: false,
+              alpha: true,
+              powerPreference: "high-performance",
+            }}
+            onCreated={handleCreated}
+          >
+            <NeuralSplineCameraRig
+              reducedMotion={reducedMotion}
+              isMobile={isMobile}
+            />
+            <BrainSiliconStack
+              reducedMotion={reducedMotion}
+              activeDomainId={activeDomainId}
+              onDomainChange={onDomainChange}
+              onDomainSelect={onDomainSelect}
+              onReady={onReady}
+            />
+            <SiliconNeuronNetwork
+              reducedMotion={reducedMotion}
+              isMobile={isMobile}
+              previewRegionId={activeRegionId}
+            />
+            <EffectComposer multisampling={isMobile ? 0 : 4}>
+              <Bloom
+                mipmapBlur
+                luminanceThreshold={1.05}
+                intensity={0.62}
+              />
+            </EffectComposer>
+          </Canvas>
+        </WebGLErrorBoundary>
+      )}
+    </div>
   );
 }
-

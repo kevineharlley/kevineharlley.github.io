@@ -1,41 +1,36 @@
-import { PageSection } from "@/components/ui/PageSection";
 import { AccentDots } from "@/components/ui/AccentDots";
-import { contactInfo } from "@/data";
-import { FaMobileAlt, FaLinkedinIn } from "react-icons/fa";
-import { FaRegEnvelopeOpen } from "react-icons/fa6";
+import { ChipLabel } from "@/components/ui/ChipLabel";
+import { PageSection } from "@/components/ui/PageSection";
+import { SocialLinks } from "@/components/ui/SocialLinks";
+import { contactContent, SECTION_BY_ID } from "@/data";
+
+const COPYRIGHT_YEAR = new Date().getFullYear();
 
 export function Contact() {
   return (
-    <PageSection id="Contact" title="Get In Touch" accent="quarternary" className="circuit-bg bg-bg">
+    <PageSection
+      {...SECTION_BY_ID.Contact}
+    >
       <div className="relative z-10 max-w-5xl mx-auto">
-        <div className="chip-card chip-card-quarternary rounded-lg px-8 py-10 flex flex-col md:flex-row items-center justify-between gap-8">
+        <div className="chip-card chip-card-quaternary rounded-lg px-6 sm:px-8 py-10 flex flex-col md:flex-row items-center justify-between gap-8 text-center md:text-left">
           <div>
-            <div><span className="text-xs border-2 border-quarternary p-1 text-quarternary border-l-8">CONTACT</span></div>
-            <p className="text-3xl font-light mt-2 glow-quarternary text-quarternary">Get In Touch</p>
-            <p className="text-slate-500 text-sm mt-1">Always open to new opportunities and conversations.</p>
+            <ChipLabel accent="quaternary">{contactContent.badge}</ChipLabel>
+            <h3 className="text-2xl sm:text-3xl font-light mt-1 glow-quaternary text-quaternary-fg">
+              {contactContent.heading}
+            </h3>
+            <p className="text-fg-muted text-sm mt-1.5">{contactContent.subtitle}</p>
           </div>
-          <div className="flex gap-5">
-            <a href={contactInfo.phoneHref} aria-label="Phone"
-              className="w-12 h-12 rounded-full flex items-center justify-center border border-secondary transition-colors duration-200 text-secondary">
-              <FaMobileAlt className="text-lg" />
-            </a>
-            <a href={`mailto:${contactInfo.email}`} aria-label="Email"
-              className="w-12 h-12 rounded-full flex items-center justify-center border border-primary transition-colors duration-200 text-primary">
-              <FaRegEnvelopeOpen className="text-lg" />
-            </a>            
-            <a href={contactInfo.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"
-              className="w-12 h-12 rounded-full flex items-center justify-center border border-tertiary transition-colors duration-200 text-tertiary">
-              <FaLinkedinIn className="text-lg" />
-            </a>
-          </div>
+          <SocialLinks size="md" />
         </div>
-        <div className="mt-10 flex flex-col md:flex-row items-center justify-between gap-2 text-sm text-slate-400">
-          <span className="text-quarternary font-mono">&copy; {new Date().getFullYear()} Kevin Eyram Harlley</span>
+        <footer className="mt-10 pt-6 border-t border-border-subtle flex flex-col md:flex-row items-center justify-between gap-2 text-sm text-fg-muted">
+          <span className="text-quaternary-fg font-mono">
+            &copy; {COPYRIGHT_YEAR} {contactContent.copyrightName}
+          </span>
           <span className="flex gap-1.5 items-center">
             <AccentDots />
           </span>
-          <span className="font-mono">Built with Next.js &middot; React Three Fiber</span>
-        </div>
+          <span className="font-mono">{contactContent.colophon}</span>
+        </footer>
       </div>
     </PageSection>
   );

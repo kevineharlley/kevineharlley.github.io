@@ -1,20 +1,16 @@
 import { PageSection } from "@/components/ui/PageSection";
 import { ProjectCard } from "@/components/ui/ProjectCard";
-import { projects } from "@/data";
-import { Reveal } from "../ui/Reveal";
+import { projects, SECTION_BY_ID } from "@/data";
 
 export function Portfolio() {
   return (
-    <PageSection id="Portfolio" title="Portfolio" accent="primary" className="circuit-bg bg-linear-180 from-surface-2 to-bg">
+    <PageSection
+      {...SECTION_BY_ID.Portfolio}
+    >
       <div className="relative z-10 max-w-6xl mx-auto">
         <div className="flex flex-col gap-6">
-          {projects.map((project, i) => (
-            <Reveal key={project.id} delay={i * 100}>
-              <ProjectCard
-                {...project}
-                details={project.details}
-              />
-            </Reveal>
+          {projects.map((project) => (
+            <ProjectCard key={project.id} {...project} />
           ))}
         </div>
       </div>
