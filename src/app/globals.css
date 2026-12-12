@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
-/* ── Sleet-Metal / Gold · Purple · Green architecture theme ─────────────────
-   Primary     (gold)             — highlights & technical engineering      — light #fcd34d / plain #eab308 / dark #a16207
-   Secondary   (purple)           — enterprise systems & architecture       — light #c084fc / plain #9333ea / dark #6b21a8
-   Tertiary    (green)            — strategy, operations & validation       — light #4ade80 / plain #16a34a / dark #15803d
-   Quaternary  (ice-slate steel)  — subtle 3D glass depth & neutral steel   — light #cbd5e1 / plain #7c90a6 / dark #475569
-   Quinary     (burnished pewter) — muted warm metallic 3D core complement  — light #e2c07d / plain #c29546 / dark #8a6421
+/* ── Black Opal / 22k Bronze-Gold · Dark Tyrian Plum · Forest Emerald ───────
+   Primary     (22k bronze-gold)  — highlights & technical engineering      — light #fef08a / plain #d97706 / dark #78350f
+   Secondary   (dark Tyrian plum) — enterprise systems & architecture       — light #d8b4fe / plain #6b21a8 / dark #270542
+   Tertiary    (forest emerald)   — strategy, operations & validation       — light #4ade80 / plain #15803d / dark #065f46
+   Quaternary  (opal gloss silver)— subtle 3D glass depth & opal highlights — light #e2e8f0 / plain #8a99ad / dark #3f4a5c
+   Quinary     (antique bronze)   — warm metallic 3D core complement        — light #fcd34d / plain #b46914 / dark #6c3808
 
    The plain shade powers borders, subtle luster, and 3D shaders; the -fg tokens
    guarantee WCAG AA (>= 4.5:1) foreground text contrast on dark and light surfaces.
@@ -15,73 +15,73 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Mono", Consolas, "Liberation Mono", "Courier New", monospace;
 
-  /* Sleet-Metal + Gold / Purple / Green palette */
-  --color-primary-light: #fcd34d;
-  --color-primary: #eab308;
-  --color-primary-dark: #a16207;
-  --color-secondary-light: #c084fc;
-  --color-secondary: #9333ea;
-  --color-secondary-dark: #6b21a8;
+  /* Black Opal + 22k Bronze-Gold / Dark Tyrian Plum / Forest Emerald palette */
+  --color-primary-light: #fef08a;
+  --color-primary: #d97706;
+  --color-primary-dark: #78350f;
+  --color-secondary-light: #d8b4fe;
+  --color-secondary: #6b21a8;
+  --color-secondary-dark: #270542;
   --color-tertiary-light: #4ade80;
-  --color-tertiary: #16a34a;
-  --color-tertiary-dark: #15803d;
-  --color-quaternary-light: #cbd5e1;
-  --color-quaternary: #7c90a6;
-  --color-quaternary-dark: #475569;
-  --color-quinary-light: #e2c07d;
-  --color-quinary: #c29546;
-  --color-quinary-dark: #8a6421;
+  --color-tertiary: #15803d;
+  --color-tertiary-dark: #065f46;
+  --color-quaternary-light: #e2e8f0;
+  --color-quaternary: #8a99ad;
+  --color-quaternary-dark: #3f4a5c;
+  --color-quinary-light: #fcd34d;
+  --color-quinary: #b46914;
+  --color-quinary-dark: #6c3808;
 
-  /* WCAG AA (>= 4.5:1) accent foreground tokens on dark sleet surfaces */
+  /* WCAG AA (>= 4.5:1) accent foreground tokens on glossy black opal surfaces */
   --color-primary-fg: #fbbf24;
-  --color-secondary-fg: #c4b5fd;
+  --color-secondary-fg: #c084fc;
   --color-tertiary-fg: #4ade80;
-  --color-quaternary-fg: #cbd5e1;
-  --color-quinary-fg: #e2c07d;
+  --color-quaternary-fg: #e2e8f0;
+  --color-quinary-fg: #f3b562;
 
-  /* Dark sleet-gunmetal surfaces */
-  --color-void: #090c10;
-  --color-bg: #10151c;
-  --color-surface: #141a23;
-  --color-surface-2: #1b232f;
-  --color-board: #222c3a;
-  --color-traces: #9333ea;
+  /* Wet-Gloss Black Opal & Deep Purple-Obsidian Surfaces (Zero Navy) */
+  --color-void: #030408;
+  --color-bg: #06070d;
+  --color-surface: #090b12;
+  --color-surface-2: #12101c;
+  --color-board: #1b0b2e;
+  --color-traces: #6b21a8;
 
-  /* Semantic foreground & subtle sleet borders */
+  /* Semantic foreground & subtle opal borders */
   --color-text: #e2e8f0;
-  --color-muted: #8b98a9;
-  --color-fg-strong: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-fg-strong: #f8fafc;
   --color-fg: #cbd5e1;
   --color-fg-muted: #94a3b8;
-  --color-border-subtle: rgba(148, 163, 184, 0.16);
-  --color-surface-inset: rgba(148, 163, 184, 0.11);
+  --color-border-subtle: rgba(226, 232, 240, 0.14);
+  --color-surface-inset: rgba(226, 232, 240, 0.08);
 }
 
 :root {
-  --accent-soft-bg-alpha: 0.09;
+  --accent-soft-bg-alpha: 0.11;
 }
 
-/* Light/dark mode toggle — brushed silver-alabaster theme. */
+/* Light/dark mode toggle — brushed pearl-alabaster theme. */
 [data-theme="light"] {
-  --color-primary: #a16207;
-  --color-secondary: #7e22ce;
-  --color-tertiary: #15803d;
+  --color-primary: #b45309;
+  --color-secondary: #6b21a8;
+  --color-tertiary: #065f46;
   --color-quaternary: #475569;
-  --color-quinary: #8a6421;
-  --color-quinary-light: #b4822d;
-  --color-quinary-dark: #714f16;
+  --color-quinary: #92400e;
+  --color-quinary-light: #b46914;
+  --color-quinary-dark: #6c3808;
 
-  --color-primary-fg: #854d0e;
-  --color-secondary-fg: #6b21a8;
-  --color-tertiary-fg: #166534;
+  --color-primary-fg: #92400e;
+  --color-secondary-fg: #581c87;
+  --color-tertiary-fg: #065f46;
   --color-quaternary-fg: #334155;
-  --color-quinary-fg: #714f16;
+  --color-quinary-fg: #78350f;
 
   --color-board: #7a8b9e;
-  --color-void: #e6ebf1;
-  --color-bg: #f3f5f8;
+  --color-void: #e8ecf2;
+  --color-bg: #f4f6f9;
   --color-surface: #ffffff;
-  --color-surface-2: #ebeef4;
+  --color-surface-2: #edeff5;
   --color-text: #0f172a;
   --color-muted: #64748b;
 
@@ -182,14 +182,24 @@ body {
   text-shadow: 0 0 1px rgb(from var(--color-quinary) r g b / 0.16);
 }
 
-/* ── Machined sleet-metal card ──────────────────────────────────────────── */
+/* ── Wet-Gloss Black Opal Card (Emerald-Violet Internal Rim Sheen) ──────── */
 .chip-card {
   --card-accent: var(--color-primary);
   position: relative;
-  background: rgba(20, 26, 35, 0.84);
+  background: linear-gradient(
+    155deg,
+    rgba(226, 232, 240, 0.06) 0%,
+    rgba(107, 33, 168, 0.055) 26%,
+    rgba(9, 11, 18, 0.9) 56%,
+    rgba(3, 4, 8, 0.95) 100%
+  );
   backdrop-filter: blur(14px);
   border: 1px solid var(--color-border-subtle);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 232, 240, 0.14),
+    inset 1px 0 0 rgba(21, 128, 61, 0.10),
+    inset -1px 0 0 rgba(107, 33, 168, 0.12),
+    0 10px 28px rgba(0, 0, 0, 0.5);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.25s ease;
 }
 
@@ -214,8 +224,10 @@ body {
 .chip-card[data-open="true"] {
   border-color: rgb(from var(--card-accent) r g b / 0.55);
   box-shadow:
-    inset 0 1px 0 rgb(from var(--card-accent) r g b / 0.2),
-    0 10px 28px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 rgb(from var(--card-accent) r g b / 0.24),
+    inset 1px 0 0 rgba(21, 128, 61, 0.16),
+    inset -1px 0 0 rgba(107, 33, 168, 0.16),
+    0 12px 32px rgba(0, 0, 0, 0.56);
 }
 
 [data-theme="light"] .chip-card {
@@ -233,14 +245,21 @@ body {
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
 }
 
-/* Frosted sleet section container letting the 3D scene shine around cards */
+/* Frosted Black Opal section container letting the 3D scene shine around cards */
 .neural-section-shell {
-  background: rgba(14, 19, 26, 0.76);
+  background: linear-gradient(
+    165deg,
+    rgba(18, 16, 28, 0.84) 0%,
+    rgba(9, 11, 18, 0.82) 48%,
+    rgba(3, 4, 8, 0.88) 100%
+  );
   backdrop-filter: blur(12px);
   border: 1px solid var(--color-border-subtle);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.045),
-    0 22px 52px rgba(0, 0, 0, 0.48);
+    inset 0 1px 0 rgba(226, 232, 240, 0.1),
+    inset 1px 0 0 rgba(21, 128, 61, 0.08),
+    inset -1px 0 0 rgba(107, 33, 168, 0.09),
+    0 24px 56px rgba(0, 0, 0, 0.65);
 }
 
 .neural-section-shell .chip-card {

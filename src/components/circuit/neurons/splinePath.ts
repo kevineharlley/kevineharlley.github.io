@@ -665,22 +665,28 @@ export function sampleCameraPoseAtStop(
   outTarget: Vector3
 ): void {
   const safeAspect = Math.max(0.28, aspect);
-  const dist = 14.0 * Math.max(1, 1.22 / safeAspect);
+  const dist = 13.4 * Math.max(1, 1.22 / safeAspect);
 
   const heroMorphT = clampNum(continuousStop / 0.34, 0, 1);
-  const pitchDeg = 56 - (56 - 40) * heroMorphT;
+  const desktopFactor = isMobile ? 0 : smoothstepNum(1.05, 1.45, safeAspect);
+  // Sculptural 3/4 oblique perspective (38° pitch, -20° yaw) revealing full 3D vault & cerebellum depth
+  const dorsalShiftX = -1.75 * desktopFactor * (1 - heroMorphT * 0.65);
+  const pitchDeg = 38 + (40 - 38) * heroMorphT;
+  const yawDeg = -20 * (1 - heroMorphT);
   const portraitShift = safeAspect < 0.85 ? 0.55 : 0.0;
-  const dorsalTargetY = -0.15 + heroMorphT * 0.65 + portraitShift;
-  const dorsalTargetZ = 0.22 * (1 - heroMorphT * 0.5);
+  const dorsalTargetY = 0.36 + heroMorphT * 0.20 + portraitShift;
+  const dorsalTargetZ = 0.14 * (1 - heroMorphT * 0.5);
   const pitchRad = (pitchDeg * Math.PI) / 180;
+  const yawRad = (yawDeg * Math.PI) / 180;
 
-  const dorsalPosX = 0;
+  const horizDist = dist * Math.cos(pitchRad);
+  const dorsalPosX = dorsalShiftX + horizDist * Math.sin(yawRad);
   const dorsalPosY = dorsalTargetY + dist * Math.sin(pitchRad);
-  const dorsalPosZ = dorsalTargetZ + dist * Math.cos(pitchRad);
+  const dorsalPosZ = dorsalTargetZ + horizDist * Math.cos(yawRad);
 
   if (continuousStop <= 0.22) {
     outCamPos.set(dorsalPosX, dorsalPosY, dorsalPosZ);
-    outTarget.set(0, dorsalTargetY, dorsalTargetZ);
+    outTarget.set(dorsalShiftX, dorsalTargetY, dorsalTargetZ);
     return;
   }
 
@@ -740,5 +746,5 @@ export function sampleCameraPoseAtStop(
 
   const diveBlend = smoothstepNum(0.22, 0.62, continuousStop);
   outCamPos.set(dorsalPosX, dorsalPosY, dorsalPosZ).lerp(splinePos, diveBlend);
-  outTarget.set(0, dorsalTargetY, dorsalTargetZ).lerp(splineTarget, diveBlend);
+  outTarget.set(dorsalShiftX, dorsalTargetY, dorsalTargetZ).lerp(splineTarget, diveBlend);
 }

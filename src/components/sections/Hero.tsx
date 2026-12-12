@@ -23,34 +23,40 @@ import {
 interface DorsalReticleSpec {
   domainId: BrainDomainId;
   label: string;
-  positionClass: string;
+  left: string;
+  top: string;
 }
 
 const DORSAL_RETICLES: readonly DorsalReticleSpec[] = [
   {
     domainId: "hub",
     label: "About",
-    positionClass: "left-[53%] top-[51%]",
+    left: "59%",
+    top: "43%",
   },
   {
     domainId: "frontal",
     label: "Experience",
-    positionClass: "left-[64%] top-[24%]",
+    left: "65%",
+    top: "27%",
   },
   {
     domainId: "parietal",
     label: "Competencies",
-    positionClass: "left-[33%] top-[48%]",
+    left: "49%",
+    top: "49%",
   },
   {
     domainId: "temporal",
     label: "Skills",
-    positionClass: "left-[19%] top-[63%]",
+    left: "47%",
+    top: "60%",
   },
   {
     domainId: "occipital",
     label: "Portfolio",
-    positionClass: "left-[65%] top-[68%]",
+    left: "71%",
+    top: "60%",
   },
 ];
 
@@ -125,11 +131,10 @@ export function Hero() {
                   onBlur={() => setHoveredDorsalDomain(null)}
                   onClick={() => navigateToBrainRegion(targetRegionId, "section")}
                   aria-label={`${domain.shortLabel} — ${domain.label}`}
+                  style={{ left: reticle.left, top: reticle.top }}
                   className={`hidden md:flex ${
                     reticlesVisible ? "pointer-events-auto" : "pointer-events-none"
-                  } absolute -translate-x-1/2 -translate-y-1/2 ${
-                    reticle.positionClass
-                  } group items-center gap-2 px-3 py-1.5 rounded-full bg-surface/75 backdrop-blur-md border transition-all duration-150 cursor-pointer ${
+                  } absolute -translate-x-1/2 -translate-y-1/2 group items-center gap-2 px-3 py-1.5 rounded-full bg-surface/75 backdrop-blur-md border transition-all duration-150 cursor-pointer ${
                     isHovered
                       ? `${ACCENT_BORDER[domain.accent]} ${ACCENT_BG_SOFT[domain.accent]} scale-105`
                       : "border-border-subtle hover:bg-surface/90"

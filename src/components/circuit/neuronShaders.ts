@@ -119,26 +119,26 @@ export function createSiliconSomaShaderParams(opts: {
         float fill = max(0.0, dot(N, fillLight));
         float ndv = max(0.0, dot(N, V));
         vec3 H = normalize(keyLight + V);
-        float spec = pow(max(0.0, dot(N, H)), 64.0);
-        float specSoft = pow(max(0.0, dot(N, H)), 14.0);
+        float spec = pow(max(0.0, dot(N, H)), 84.0);
+        float specSoft = pow(max(0.0, dot(N, H)), 16.0);
         float fresnel = pow(1.0 - ndv, 3.0);
 
-        // Thin-film silicon wafer rainbow diffraction iridescence
+        // Thin-film silicon wafer + emerald-violet Black Opal diffraction iridescence
         vec3 waferIridescence = 0.5 + 0.5 * cos(6.28318 * (ndv * 1.9 + vec3(0.0, 0.33, 0.67)));
 
-        vec3 darkDie = mix(uSurface * 0.92, uBoard * 0.38, 0.32);
-        vec3 lightDie = mix(vec3(0.18, 0.23, 0.34), uBoard * 0.36, 0.28);
+        vec3 darkDie = mix(vec3(0.016, 0.018, 0.026), uBoard * 0.42, 0.38);
+        vec3 lightDie = mix(vec3(0.16, 0.19, 0.28), uBoard * 0.36, 0.28);
         vec3 dieBase = mix(darkDie, lightDie, uIsLight);
-        dieBase += maskSample.r * topMask * mix(vec3(0.04, 0.06, 0.11), uAccent * 0.14, 0.5);
+        dieBase += maskSample.r * topMask * mix(vec3(0.03, 0.04, 0.07), uAccent * 0.14, 0.5);
 
         float r = length(vLocalPos.xz);
         float radialWave = pow(0.5 + 0.5 * sin(r * 13.0 - uTime * 3.4), 4.0);
         float burstRing = exp(-pow((r - (1.0 - uBurst) * 0.9) * 6.5, 2.0)) * uBurst;
 
         vec3 litDie =
-          dieBase * (0.44 + ndl * 0.78 + fill * 0.28) +
-          mix(vec3(0.75, 0.88, 1.0), waferIridescence, 0.48) * spec * 0.65 +
-          waferIridescence * specSoft * 0.12 * topMask;
+          dieBase * (0.4 + ndl * 0.8 + fill * 0.28) +
+          mix(vec3(0.92, 0.96, 1.0), waferIridescence, 0.38) * spec * 0.82 +
+          waferIridescence * specSoft * 0.14 * topMask;
 
         float traceMask = smoothstep(0.22, 0.72, maskSample.g) * topMask;
         float sparkMask = smoothstep(0.55, 0.94, maskSample.b) * topMask;
@@ -243,8 +243,8 @@ export function createHbmStackShaderParams(opts: {
         float sweep = pow(0.5 + 0.5 * sin(vLocalPos.y * 22.0 - uTime * 4.0 + vLocalPos.x * 3.5), 4.0);
         float topBus = smoothstep(0.25, 0.75, maskSample.g) * topMask;
 
-        vec3 baseMat = mix(uSurface * 1.15, vec3(0.24, 0.30, 0.42), uIsLight);
-        vec3 litBase = baseMat * (0.44 + ndl * 0.72) + vec3(0.75, 0.86, 1.0) * spec * 0.38;
+        vec3 baseMat = mix(vec3(0.03, 0.032, 0.046), vec3(0.22, 0.26, 0.36), uIsLight);
+        vec3 litBase = baseMat * (0.42 + ndl * 0.74) + vec3(0.92, 0.96, 1.0) * spec * 0.52;
 
         float gain = mix(1.16, 0.84, uIsLight) * (1.0 + uHover * 0.7 + uBurst * 0.9);
         vec3 strataColor = mix(uAccent, uSecondary, 0.35);

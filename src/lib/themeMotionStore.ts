@@ -5,14 +5,14 @@ import { readThemePaletteFromCSS } from "@/components/circuit/brainShaders";
 import type { ResolvedThemePalette } from "@/components/circuit/types";
 
 const DARK_DEFAULTS: ResolvedThemePalette = {
-  primary: "#f8ab1c",
-  secondary: "#8c2cfb",
-  tertiary: "#17c94b",
-  quaternary: "#2be8c9",
-  quinary: "#ff005d",
-  voidColor: "#06060f",
-  surfaceColor: "#0d0d1e",
-  boardColor: "#0f4e5f",
+  primary: "#d97706",
+  secondary: "#6b21a8",
+  tertiary: "#15803d",
+  quaternary: "#8a99ad",
+  quinary: "#b46914",
+  voidColor: "#030408",
+  surfaceColor: "#090b12",
+  boardColor: "#1b0b2e",
   isLight: false,
 };
 

@@ -81,10 +81,9 @@ export function BrainDiveStage() {
       if (scrimRef.current) {
         scrimRef.current.style.opacity = `${(readingBlend * 0.62).toFixed(3)}`;
       }
-      if (fallbackRef.current && continuousStop > 0.35) {
-        fallbackRef.current.style.opacity = "0";
-      } else if (fallbackRef.current && !sceneReady) {
-        fallbackRef.current.style.opacity = "1";
+      if (fallbackRef.current) {
+        fallbackRef.current.style.opacity =
+          continuousStop > 0.35 || sceneReady ? "0" : "1";
       }
     };
 
@@ -116,13 +115,13 @@ export function BrainDiveStage() {
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-void"
     >
-      {/* Plane 0 (0.12x): Sleet-Metal Coordinate Grid & Subtle Core Aura */}
+      {/* Plane 0 (0.12x): Black Opal Coordinate Grid & Deep Purple Core Aura */}
       <div
         ref={plane0Ref}
         className="pointer-events-none absolute -inset-24 will-change-transform"
       >
-        <div className="absolute inset-0 opacity-24 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.1)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.1)_1px,transparent_1px)] bg-[size:44px_44px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgb(from_var(--color-primary)_r_g_b/0.07)_0%,rgb(from_var(--color-secondary)_r_g_b/0.06)_32%,transparent_68%)]" />
+        <div className="absolute inset-0 opacity-20 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px)] bg-[size:44px_44px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgb(from_var(--color-secondary)_r_g_b/0.26)_0%,rgb(from_var(--color-secondary-dark)_r_g_b/0.38)_34%,transparent_70%)] md:bg-[radial-gradient(circle_at_60%_46%,rgb(from_var(--color-secondary)_r_g_b/0.26)_0%,rgb(from_var(--color-secondary-dark)_r_g_b/0.38)_34%,transparent_70%)]" />
       </div>
 
       {/* Zero-CLS Dorsal Cyber-Brain fallback until WebGL textures upload */}
@@ -141,7 +140,7 @@ export function BrainDiveStage() {
             height={800}
             fetchPriority="high"
             decoding="async"
-            className="w-full h-full object-contain object-center"
+            className="w-full h-full object-contain object-center md:translate-x-[11%]"
           />
         </picture>
       </div>
@@ -170,7 +169,7 @@ export function BrainDiveStage() {
         ref={plane45Ref}
         className="pointer-events-none absolute -inset-28 z-[4] opacity-25 will-change-transform"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_25%,rgb(from_var(--color-primary)_r_g_b/0.06)_0%,transparent_38%),radial-gradient(circle_at_80%_75%,rgb(from_var(--color-tertiary)_r_g_b/0.06)_0%,transparent_42%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_25%,rgb(from_var(--color-tertiary)_r_g_b/0.06)_0%,transparent_38%),radial-gradient(circle_at_80%_75%,rgb(from_var(--color-secondary)_r_g_b/0.08)_0%,transparent_44%)]" />
       </div>
 
       <div

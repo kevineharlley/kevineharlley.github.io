@@ -27,7 +27,6 @@ import {
   BRAIN_WORLD_SPAN,
   CHIPLET_CONTOURS,
   GYRI_CLOUD_NODES,
-  GYRI_FILAMENT_INDICES,
   INTERPOSER_CONTOURS,
   MEDIAL_RAIL_X,
   TSV_PADS,
@@ -51,11 +50,11 @@ const PROJECTS_OUT_DIR = path.join(ROOT_DIR, "public", "images", "projects");
 const MAP_SIZE = 1024;
 
 const CRYSTAL_HEX: Record<BrainContourAccent, string> = {
-  primary: "#eab308",
-  secondary: "#9333ea",
-  tertiary: "#16a34a",
-  quaternary: "#7c90a6",
-  quinary: "#c29546",
+  primary: "#d97706",
+  secondary: "#7e22ce",
+  tertiary: "#15803d",
+  quaternary: "#cbd5e1",
+  quinary: "#b46914",
 };
 
 async function fileExists(p: string): Promise<boolean> {
@@ -125,6 +124,14 @@ async function loadRegisteredCyberBrainSource(size = MAP_SIZE): Promise<{
     .raw()
     .toBuffer();
 
+  // Interior soft distance falloff to strip outer-rim bright halo artifacts along contours
+  const innerFalloff = await sharp(Buffer.from(matteSvg))
+    .resize(size, size)
+    .greyscale()
+    .blur(7.5)
+    .raw()
+    .toBuffer();
+
   const rgba = Buffer.alloc(size * size * 4);
   const traceSignal = new Float32Array(size * size);
   const gyriLuminance = new Float32Array(size * size);
@@ -186,25 +193,28 @@ async function loadRegisteredCyberBrainSource(size = MAP_SIZE): Promise<{
       const r = fullRgb[i * 3];
       const g = fullRgb[i * 3 + 1];
       const b = fullRgb[i * 3 + 2];
+      // Deepen gyri into wet-gloss Black Opal with subtle dark Tyrian obsidian sheen (zero navy)
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
       const polyA = matteAlpha[i] / 255;
+      const chroma = (maxC - minC) / 255;
 
-      // De-fringe outer background black pixels while keeping dark obsidian interior gyri solid
+      // De-fringe outer background black pixels & attenuate perimeter bright spots along contour edges
+      const rimSoftGate = Math.max(0.28, Math.min(1, (innerFalloff[i] / 255 - 0.45) / 0.45));
       const lumGate = Math.max(0, Math.min(1, (maxC - 8) / 22));
       const innerSolid = polyA > 0.85 ? Math.max(lumGate, 0.94) : lumGate;
       const finalAlpha = Math.round(polyA * innerSolid * 255);
 
-      rgba[i * 4] = r;
-      rgba[i * 4 + 1] = g;
-      rgba[i * 4 + 2] = b;
+      const glossTone = Math.pow(Math.min(1, lum * 1.18), 1.24) * rimSoftGate;
+      const isTracePixel = chroma > 0.18;
+      rgba[i * 4] = isTracePixel ? Math.round(r * rimSoftGate) : Math.round(glossTone * 218);
+      rgba[i * 4 + 1] = isTracePixel ? Math.round(g * rimSoftGate) : Math.round(glossTone * 206);
+      rgba[i * 4 + 2] = isTracePixel ? Math.round(b * rimSoftGate) : Math.round(glossTone * 234);
       rgba[i * 4 + 3] = finalAlpha;
 
-      // Extract bright chromatic PCB traces (gold/cyan/violet) vs neutral obsidian gyri folds
-      const chroma = (maxC - minC) / 255;
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      gyriLuminance[i] = lum * polyA;
-      traceSignal[i] = Math.min(1, Math.max(0, (chroma * 1.45 + Math.max(0, lum - 0.52) * 0.9) * polyA));
+      gyriLuminance[i] = lum * polyA * rimSoftGate;
+      traceSignal[i] = Math.min(1, Math.max(0, (chroma * 1.45 + Math.max(0, lum - 0.52) * 0.9) * polyA * rimSoftGate));
     }
   } else {
     // Fallback procedural dark-obsidian gyri relief if source WebP is absent
@@ -254,16 +264,16 @@ function buildCorticalChannelRSvg(size = MAP_SIZE): string {
     );
   }
 
-  // Striated cerebellar folia ridges inside `brainstem-uplink`
+  // Striated cerebellar folia ridges inside expanded nestled `brainstem-uplink`
   const cerebellarFolia: string[] = [];
-  for (let f = 0; f < 8; f++) {
-    const sy = -3.83 - f * 0.056;
+  for (let f = 0; f < 9; f++) {
+    const sy = -3.62 - f * 0.072;
     for (const sign of [1, -1] as const) {
-      const p1 = planarToPixel(sign * 0.24, sy, size);
-      const pMid = planarToPixel(sign * 0.95, sy - 0.05, size);
-      const p2 = planarToPixel(sign * (1.55 - f * 0.08), sy - 0.02, size);
+      const p1 = planarToPixel(sign * 0.22, sy, size);
+      const pMid = planarToPixel(sign * 0.98, sy - 0.06, size);
+      const p2 = planarToPixel(sign * (1.66 - f * 0.075), sy - 0.03, size);
       cerebellarFolia.push(
-        `<path d="M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${pMid[0].toFixed(1)} ${pMid[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" fill="none" stroke="#d0d0d0" stroke-width="1.3" />`
+        `<path d="M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${pMid[0].toFixed(1)} ${pMid[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" fill="none" stroke="#d0d0d0" stroke-width="1.35" />`
       );
     }
   }
@@ -427,20 +437,21 @@ async function buildMultiScaleSobelNormalBuffer(
     ${CHIPLET_CONTOURS.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="#ffffff" />`).join("\n    ")}
   </svg>`;
 
-  const plateauBuf = await sharp(Buffer.from(plateauSvg))
+  const edgeDampBuf = await sharp(Buffer.from(plateauSvg))
     .resize(size, size)
     .greyscale()
-    .blur(2.0)
+    .blur(6.0)
     .raw()
     .toBuffer();
 
   const height = new Float32Array(size * size);
   for (let i = 0; i < size * size; i++) {
-    const plateau = plateauBuf[i] / 255;
-    const sculptedGyri = gyriLuminance[i]; // Deep anatomical gyri folds from Nano Banana plate!
+    // Attenuate height perturbations along outer contour borders (3D mesh handles macro vault curvature)
+    const rimDamp = Math.max(0, Math.min(1, (edgeDampBuf[i] / 255 - 0.48) / 0.42));
+    const sculptedGyri = gyriLuminance[i];
     const pcbGroove = rTraces[i] / 255;
     const sparkPin = bSparks[i] / 255;
-    height[i] = plateau * 0.48 + sculptedGyri * 0.56 - pcbGroove * 0.26 + sparkPin * 0.14;
+    height[i] = (sculptedGyri * 0.56 - pcbGroove * 0.26 + sparkPin * 0.12) * rimDamp;
   }
 
   const normalRgb = Buffer.alloc(size * size * 3);
@@ -484,35 +495,24 @@ async function buildMultiScaleSobelNormalBuffer(
 // ── Split-Hemisphere Gossamer Gyri Filament Canopy (`cloud-canopy.webp`) ───
 
 function spectralNodeHex(coreProx: number): string {
-  if (coreProx > 0.72) return "#fbbf24"; // Warm gold core
-  if (coreProx > 0.52) return "#9333ea"; // Purple mid-core
-  if (coreProx > 0.28) return "#4ade80"; // Subtle green gyri accent
-  return "#7c90a6"; // Desaturated ice-slate outer ridges
+  if (coreProx > 0.72) return "#fbbf24"; // 22k Bronze-Gold core
+  if (coreProx > 0.44) return "#a855f7"; // Dark Tyrian Plum-Amethyst mid-gyri
+  if (coreProx > 0.2) return "#4ade80"; // Forest Emerald outer gyri
+  return "#cbd5e1"; // Black-Opal specular silver ridges
 }
 
 function buildSplitCloudCanopySvg(size = MAP_SIZE): string {
   const splitHulls = INTERPOSER_CONTOURS.filter((c) => c.tier === "A");
 
-  const filaments: string[] = [];
-  for (let i = 0; i < GYRI_FILAMENT_INDICES.length; i += 2) {
-    const na = GYRI_CLOUD_NODES[GYRI_FILAMENT_INDICES[i]];
-    const nb = GYRI_CLOUD_NODES[GYRI_FILAMENT_INDICES[i + 1]];
-    const [x1, y1] = planarToPixel(na.position[0], -na.position[2], size);
-    const [x2, y2] = planarToPixel(nb.position[0], -nb.position[2], size);
-    const hex = spectralNodeHex((na.coreProximity + nb.coreProximity) * 0.5);
-    filaments.push(
-      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${hex}" stroke-width="1.15" stroke-opacity="0.56" />`
-    );
-  }
-
-  // Sample every 3rd gyri cloud node as a crisp pinpoint sparkle on the canopy texture
+  // Sample sparse pinpoint jewel glints along outer/mid gyri (zero grey cobweb polylines)
   const pinpointNodes: string[] = [];
-  for (let i = 0; i < GYRI_CLOUD_NODES.length; i += 3) {
+  for (let i = 0; i < GYRI_CLOUD_NODES.length; i += 4) {
     const n = GYRI_CLOUD_NODES[i];
+    if (n.coreProximity > 0.82) continue;
     const [px, py] = planarToPixel(n.position[0], -n.position[2], size);
     const hex = spectralNodeHex(n.coreProximity);
     pinpointNodes.push(
-      `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(1.55 * n.scale).toFixed(2)}" fill="${hex}" fill-opacity="0.88" />`
+      `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(1.15 * n.scale).toFixed(2)}" fill="${hex}" fill-opacity="0.65" />`
     );
   }
 
@@ -522,10 +522,8 @@ function buildSplitCloudCanopySvg(size = MAP_SIZE): string {
       ${splitHulls.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" />`).join("\n      ")}
     </clipPath>
   </defs>
-  <!-- Zero pastel wash over the midline fissure — high-contrast split-hemisphere gossamer filaments only! -->
+  <!-- Sparse jewel-toned pinpoint glints only, keeping Black-Opal gyri clear -->
   <g clip-path="url(#split-hemisphere-canopy)">
-    ${splitHulls.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#7c90a6" stroke-width="1.8" stroke-opacity="0.45" />`).join("\n    ")}
-    ${filaments.join("\n    ")}
     ${pinpointNodes.join("\n    ")}
   </g>
 </svg>`;
@@ -538,17 +536,17 @@ function buildDorsalCyberBrainHeroSvg(
   height: number,
   withVoidBackdrop = false
 ): string {
-  // Emblematic 62° dorsal Cyber-Brain pitch matching scrollProgress = 0 in ChipScene!
-  const pitch = (56 * Math.PI) / 180;
-  const yaw = 0.0;
+  // Sculptural 3/4 oblique perspective (38° pitch, -20° yaw) matching ChipScene!
+  const pitch = (38 * Math.PI) / 180;
+  const yaw = (-20 * Math.PI) / 180;
   const cosP = Math.cos(pitch);
   const sinP = Math.sin(pitch);
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
 
-  const camDist = 14.0;
-  const targetY = -0.15;
-  const fovRad = (39 * Math.PI) / 180;
+  const camDist = 13.4;
+  const targetY = 0.36;
+  const fovRad = (41 * Math.PI) / 180;
   const focal = (height * 0.5) / Math.tan(fovRad * 0.5);
 
   const project3D = (wx: number, wy: number, wz: number): Point2D => {
@@ -615,8 +613,6 @@ function buildDorsalCyberBrainHeroSvg(
   }
 
   const yDieTop = 0.14;
-  const yInterA = 0.34;
-  const yCloud = 0.66;
 
   // Sort 10 chiplets back-to-front
   const sortedChiplets = [...CHIPLET_CONTOURS].sort(
@@ -626,109 +622,122 @@ function buildDorsalCyberBrainHeroSvg(
   const chipletSvg = sortedChiplets
     .map((c) => {
       const hex = CRYSTAL_HEX[c.accent];
-      const basePoly = projectContourAtY(c.contour, 0);
-      const topPoly = projectContourAtY(c.contour, yDieTop);
+      const lift = c.id === "brainstem-uplink" ? -0.22 : 0;
+      const basePoly = projectContourAtY(c.contour, lift - 0.14, 1.0);
+      const topPoly = projectContourAtY(c.contour, lift + yDieTop, 1.0);
       const isCore = c.id === "hub-callosum";
       return `<g>
-      <path d="${basePoly}" fill="#05060d" stroke="${hex}" stroke-opacity="0.25" stroke-width="1.0" />
-      <path d="${topPoly}" fill="${isCore ? "url(#coreDiamondFill)" : "url(#obsidianDie)"}" stroke="${hex}" stroke-opacity="${isCore ? "0.95" : "0.78"}" stroke-width="${isCore ? "2.0" : "1.4"}" />
+      <path d="${basePoly}" fill="#05060d" stroke="${hex}" stroke-opacity="0.22" stroke-width="0.9" />
+      <path d="${topPoly}" fill="${isCore ? "url(#coreDiamondFill)" : "url(#obsidianDie)"}" stroke="${hex}" stroke-opacity="${isCore ? "0.9" : "0.62"}" stroke-width="${isCore ? "1.6" : "1.15"}" />
     </g>`;
     })
     .join("\n    ");
 
-  // Twin vertical medial fissure trunk rails
+  // Twin dome-conforming medial fissure trunk rails
   const twinRailSvg: string[] = [];
   for (const sign of [-1, 1] as const) {
-    const r1 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, -3.55);
-    const r2 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, -1.06);
-    const r3 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, 1.0);
-    const r4 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, 3.35);
+    const r1 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, 3.45) + 0.09, -3.45);
+    const r2 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, 1.12) + 0.09, -1.12);
+    const r3 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, -1.06) + 0.09, 1.06);
+    const r4 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, -3.35) + 0.09, 3.35);
     twinRailSvg.push(
-      `<line x1="${r1[0].toFixed(1)}" y1="${r1[1].toFixed(1)}" x2="${r2[0].toFixed(1)}" y2="${r2[1].toFixed(1)}" stroke="#eab308" stroke-width="1.6" stroke-opacity="0.72" />`,
-      `<line x1="${r3[0].toFixed(1)}" y1="${r3[1].toFixed(1)}" x2="${r4[0].toFixed(1)}" y2="${r4[1].toFixed(1)}" stroke="#eab308" stroke-width="1.6" stroke-opacity="0.72" />`
+      `<line x1="${r1[0].toFixed(1)}" y1="${r1[1].toFixed(1)}" x2="${r2[0].toFixed(1)}" y2="${r2[1].toFixed(1)}" stroke="#6b21a8" stroke-width="1.35" stroke-opacity="0.64" />`,
+      `<line x1="${r3[0].toFixed(1)}" y1="${r3[1].toFixed(1)}" x2="${r4[0].toFixed(1)}" y2="${r4[1].toFixed(1)}" stroke="#6b21a8" stroke-width="1.35" stroke-opacity="0.64" />`
     );
   }
 
-  // 45° PCB Arteries on Stratum 0
+  // 45° PCB Arteries projected onto full 3D cranial dome
   const arteryLines = ARTERY_PATHS.map((art) => {
     const hex = CRYSTAL_HEX[art.accent];
     const d = art.points
       .map(([sx, sy], idx) => {
-        const p = project3D(sx, yDieTop + 0.01, -sy);
+        const yOff = sy < -3.48 ? -0.22 : 0;
+        const p = project3D(sx, yDieTop + yOff + cloudCanopyDomeHeight(sx, sy), -sy);
         return `${idx === 0 ? "M" : "L"} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
       })
       .join(" ");
-    return `<path d="${d}" fill="none" stroke="${hex}" stroke-width="${art.weight === "primary" ? "1.35" : "0.75"}" stroke-opacity="0.78" />`;
+    return `<path d="${d}" fill="none" stroke="${hex}" stroke-width="${art.weight === "primary" ? "1.3" : "0.7"}" stroke-opacity="0.78" />`;
   }).join("\n    ");
 
-  // Split-hemisphere interposer rims
+  // Flush translucent crystal rims + sparse jewel-toned synaptic glints
   const splitInterRims = INTERPOSER_CONTOURS.filter((c) => c.tier === "A")
     .map(
-      (c) =>
-        `<path d="${projectContourAtY(c.contour, yInterA)}" fill="url(#splitGlass)" stroke="#7c90a6" stroke-width="1.15" stroke-opacity="0.48" />`
+      (c, idx) =>
+        `<path d="${projectContourAtY(c.contour, 0.08, 1.02)}" fill="url(#splitGlass)" stroke="${idx % 2 === 0 ? "#15803d" : "#7e22ce"}" stroke-width="0.85" stroke-opacity="0.22" />`
     )
     .join("\n    ");
 
-  // 1,800-Node Fiery-to-Cyan Volumetric Gyri Point-Cloud & Filaments
-  const cloudFilaments: string[] = [];
-  for (let i = 0; i < GYRI_FILAMENT_INDICES.length; i += 4) {
-    const na = GYRI_CLOUD_NODES[GYRI_FILAMENT_INDICES[i]];
-    const nb = GYRI_CLOUD_NODES[GYRI_FILAMENT_INDICES[i + 1]];
-    if (!na || !nb) continue;
-    const p1 = project3D(na.position[0], yCloud + na.position[1], na.position[2]);
-    const p2 = project3D(nb.position[0], yCloud + nb.position[1], nb.position[2]);
-    const hex = spectralNodeHex((na.coreProximity + nb.coreProximity) * 0.5);
-    cloudFilaments.push(
-      `<line x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}" stroke="${hex}" stroke-width="0.75" stroke-opacity="0.42" />`
-    );
-  }
-
   const cloudPoints = GYRI_CLOUD_NODES.map((n, idx) => {
-    if (idx % 2 !== 0 && n.coreProximity < 0.65) return "";
-    const p = project3D(n.position[0], yCloud + n.position[1], n.position[2]);
+    if (n.coreProximity > 0.82 || idx % 3 !== 0) return "";
+    const p = project3D(n.position[0], n.position[1] + 0.08, n.position[2]);
     const hex = spectralNodeHex(n.coreProximity);
-    const r = (1.15 * n.scale).toFixed(2);
-    return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" fill="${n.coreProximity > 0.78 ? "#ffffff" : hex}" fill-opacity="0.9" />`;
+    const r = (1.05 * n.scale).toFixed(2);
+    return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" fill="${hex}" fill-opacity="0.78" />`;
   })
     .filter(Boolean)
     .join("\n      ");
 
-  const coreCenter2D = project3D(0, yDieTop + 0.08, -0.04);
+  const gemSaddleY = cloudCanopyDomeHeight(0, 0.04) + 0.14;
+  const coreCenter2D = project3D(0, gemSaddleY + 0.06, -0.04);
+  const gemOuter = [0, 1, 2, 3, 4, 5, 6, 7]
+    .map((k) => {
+      const a = (k / 8) * Math.PI * 2;
+      const diagBoost = 1 - 0.14 * Math.abs(Math.sin(a * 2));
+      const p = project3D(
+        Math.cos(a) * 0.44 * diagBoost,
+        gemSaddleY,
+        -0.04 + Math.sin(a) * 0.46 * diagBoost
+      );
+      return `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+    })
+    .join(" ");
+  const gemTable = [0, 1, 2, 3, 4, 5, 6, 7]
+    .map((k) => {
+      const a = (k / 8) * Math.PI * 2;
+      const diagBoost = 1 - 0.14 * Math.abs(Math.sin(a * 2));
+      const p = project3D(
+        Math.cos(a) * 0.2 * diagBoost,
+        gemSaddleY + 0.11,
+        -0.04 + Math.sin(a) * 0.21 * diagBoost
+      );
+      return `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+    })
+    .join(" ");
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs>
-    <radialGradient id="voidBackdrop" cx="50%" cy="50%" r="55%">
-      <stop offset="0%" stop-color="#141a23" />
-      <stop offset="52%" stop-color="#0d1117" />
-      <stop offset="100%" stop-color="#090c10" />
+    <radialGradient id="voidBackdrop" cx="50%" cy="48%" r="54%">
+      <stop offset="0%" stop-color="#22093a" />
+      <stop offset="46%" stop-color="#0b0614" />
+      <stop offset="100%" stop-color="#030408" />
     </radialGradient>
     <radialGradient id="coreBurst" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.92" />
-      <stop offset="28%" stop-color="#eab308" stop-opacity="0.58" />
-      <stop offset="58%" stop-color="#9333ea" stop-opacity="0.28" />
-      <stop offset="100%" stop-color="#090c10" stop-opacity="0" />
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.88" />
+      <stop offset="28%" stop-color="#6b21a8" stop-opacity="0.72" />
+      <stop offset="62%" stop-color="#140724" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#030408" stop-opacity="0" />
     </radialGradient>
     <linearGradient id="obsidianDie" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1c2430" />
-      <stop offset="50%" stop-color="#121821" />
-      <stop offset="100%" stop-color="#0b0f15" />
+      <stop offset="0%" stop-color="#1b1726" />
+      <stop offset="45%" stop-color="#080a10" />
+      <stop offset="100%" stop-color="#030407" />
     </linearGradient>
     <radialGradient id="coreDiamondFill" cx="50%" cy="50%" r="60%">
-      <stop offset="0%" stop-color="#fcd34d" stop-opacity="0.5" />
-      <stop offset="50%" stop-color="#9333ea" stop-opacity="0.32" />
-      <stop offset="100%" stop-color="#141a23" stop-opacity="0.95" />
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.52" />
+      <stop offset="52%" stop-color="#6b21a8" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#140724" stop-opacity="0.96" />
     </radialGradient>
     <linearGradient id="splitGlass" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7c90a6" stop-opacity="0.10" />
-      <stop offset="100%" stop-color="#9333ea" stop-opacity="0.08" />
+      <stop offset="0%" stop-color="#15803d" stop-opacity="0.11" />
+      <stop offset="100%" stop-color="#6b21a8" stop-opacity="0.11" />
     </linearGradient>
     <linearGradient id="eegGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#7c90a6" stop-opacity="0" />
-      <stop offset="18%" stop-color="#16a34a" stop-opacity="0.72" />
-      <stop offset="48%" stop-color="#fbbf24" stop-opacity="0.95" />
-      <stop offset="52%" stop-color="#eab308" stop-opacity="0.95" />
-      <stop offset="82%" stop-color="#9333ea" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#7c90a6" stop-opacity="0" />
+      <stop offset="0%" stop-color="#030408" stop-opacity="0" />
+      <stop offset="18%" stop-color="#15803d" stop-opacity="0.82" />
+      <stop offset="48%" stop-color="#fbbf24" stop-opacity="0.98" />
+      <stop offset="52%" stop-color="#d97706" stop-opacity="0.95" />
+      <stop offset="82%" stop-color="#7e22ce" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#030408" stop-opacity="0" />
     </linearGradient>
     <filter id="neonGlow" x="-15%" y="-15%" width="130%" height="130%">
       <feGaussianBlur stdDeviation="2.8" result="b" />
@@ -748,7 +757,7 @@ function buildDorsalCyberBrainHeroSvg(
 
   <!-- Plane 2: Horizontal EEG Horizon Waveform -->
   <g id="eeg-horizon-beam" filter="url(#neonGlow)">
-    <path d="${eegHarmonicPts.join(" ")}" fill="none" stroke="#9333ea" stroke-width="1.3" stroke-opacity="0.52" />
+    <path d="${eegHarmonicPts.join(" ")}" fill="none" stroke="#7e22ce" stroke-width="1.35" stroke-opacity="0.58" />
     <path d="${eegPrimaryPts.join(" ")}" fill="none" stroke="url(#eegGrad)" stroke-width="2.1" />
   </g>
 
@@ -759,17 +768,20 @@ function buildDorsalCyberBrainHeroSvg(
     ${arteryLines}
   </g>
 
-  <!-- Radiant Thalamus Diamond Core Flare -->
-  <circle cx="${coreCenter2D[0].toFixed(1)}" cy="${coreCenter2D[1].toFixed(1)}" r="${(height * 0.13).toFixed(1)}" fill="url(#coreBurst)" />
+  <!-- Black-Opal Silicon Faceted Gem + Contained Purple & 22k Bronze-Gold Spark -->
+  <g id="black-opal-faceted-gem">
+    <polygon points="${gemOuter}" fill="#0a0714" stroke="#6b21a8" stroke-width="1.3" stroke-opacity="0.82" />
+    <polygon points="${gemTable}" fill="url(#coreDiamondFill)" stroke="#d97706" stroke-width="0.95" stroke-opacity="0.78" />
+    <circle cx="${coreCenter2D[0].toFixed(1)}" cy="${coreCenter2D[1].toFixed(1)}" r="${(height * 0.045).toFixed(1)}" fill="url(#coreBurst)" />
+  </g>
 
   <!-- Split-Hemisphere Glass Interposers -->
   <g id="split-interposers">
     ${splitInterRims}
   </g>
 
-  <!-- Volumetric 1,800-Node Gyri Point-Cloud -->
+  <!-- Sparse Jewel-Toned Synaptic Glints -->
   <g id="gyri-point-cloud" filter="url(#neonGlow)">
-    ${cloudFilaments.join("\n    ")}
     ${cloudPoints}
   </g>
 </svg>`;

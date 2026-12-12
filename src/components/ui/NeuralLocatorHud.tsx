@@ -166,7 +166,7 @@ export function NeuralLocatorHud() {
       ref={containerRef}
       data-ui-surface
       aria-label="Symphony and Polyrhythm Controls"
-      className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 pointer-events-auto"
+      className="fixed bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-40 flex flex-col items-end gap-2 pointer-events-auto"
     >
       {open && (
         <dialog
@@ -246,25 +246,25 @@ export function NeuralLocatorHud() {
 
       {/* Compact Persistent Floating HUD Pill */}
       <div
-        className={`chip-card ${ACCENT_CHIP_BORDER[preset.accent]} rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 shadow-xl`}
+        className={`chip-card ${ACCENT_CHIP_BORDER[preset.accent]} rounded-full px-2.5 py-1 flex items-center gap-1.5 shadow-xl`}
       >
         {/* 3-Voice Live Polyrhythm LED Bars (Backbone · Collateral · Chip Bus) */}
         <div
           aria-hidden="true"
-          className="flex items-end gap-1 h-4 px-1"
+          className="flex items-end gap-0.5 h-3.5 px-1"
           title="Live 3-tier polyrhythm pulse"
         >
           <span
             ref={barBackboneRef}
-            className="w-1 h-3.5 rounded-full bg-primary origin-bottom"
+            className="w-0.5 h-3 rounded-full bg-primary origin-bottom"
           />
           <span
             ref={barCollateralRef}
-            className="w-1 h-3.5 rounded-full bg-secondary origin-bottom"
+            className="w-0.5 h-3 rounded-full bg-secondary origin-bottom"
           />
           <span
             ref={barDendriteRef}
-            className="w-1 h-3.5 rounded-full bg-tertiary origin-bottom"
+            className="w-0.5 h-3 rounded-full bg-tertiary origin-bottom"
           />
         </div>
 
@@ -275,24 +275,21 @@ export function NeuralLocatorHud() {
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
           aria-label={`Select symphony or polyrhythm, current: ${preset.shortTitle}`}
-          className="flex items-center gap-2 min-w-0 px-1.5 py-1 rounded-lg hover:bg-surface-inset/70 transition-colors duration-150 cursor-pointer"
+          className="flex items-center gap-1.5 min-w-0 px-1.5 py-0.5 rounded-full hover:bg-surface-inset/70 transition-colors duration-150 cursor-pointer"
         >
           <span
-            className={`text-xs font-semibold truncate max-w-[9.5rem] sm:max-w-[11rem] ${ACCENT_TEXT[preset.accent]} ${ACCENT_GLOW_TEXT[preset.accent]}`}
+            className={`text-[0.7rem] font-semibold truncate max-w-[7.5rem] sm:max-w-[8.5rem] ${ACCENT_TEXT[preset.accent]} ${ACCENT_GLOW_TEXT[preset.accent]}`}
           >
             {preset.shortTitle}
           </span>
           <span
-            className={`hidden sm:inline-flex font-mono text-[0.58rem] tracking-[0.08em] uppercase px-1.5 py-0.5 rounded border ${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`}
+            className={`hidden sm:inline-flex font-mono text-[0.55rem] tracking-[0.08em] uppercase px-1.5 py-0.5 rounded-full border ${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`}
           >
             {preset.meterBadge}
           </span>
-          <span className="font-mono text-[0.64rem] text-fg-muted tabular-telemetry whitespace-nowrap">
-            {effectiveBpm}
-          </span>
           <FiChevronUp
             aria-hidden="true"
-            className={`w-3.5 h-3.5 text-fg-muted transition-transform duration-150 ${
+            className={`w-3 h-3 text-fg-muted transition-transform duration-150 ${
               open ? "rotate-180" : ""
             }`}
           />
@@ -304,9 +301,9 @@ export function NeuralLocatorHud() {
           onClick={() => cycleSymphonyPreset(1)}
           aria-label="Next symphony or polyrhythm"
           title="Next score"
-          className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors duration-150 cursor-pointer"
+          className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors duration-150 cursor-pointer"
         >
-          <FiSkipForward aria-hidden="true" className="w-3.5 h-3.5" />
+          <FiSkipForward aria-hidden="true" className="w-3 h-3" />
         </button>
 
         {/* Muted-by-Default Web Audio Toggle */}
@@ -316,16 +313,16 @@ export function NeuralLocatorHud() {
           aria-pressed={audioEnabled}
           aria-label={audioEnabled ? "Mute symphony audio" : "Unmute symphony audio"}
           title={audioEnabled ? "Mute audio" : "Play synthesized notes"}
-          className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors duration-150 cursor-pointer ${
+          className={`inline-flex items-center justify-center w-7 h-7 rounded-full border transition-colors duration-150 cursor-pointer ${
             audioEnabled
               ? `${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`
               : "border-border-subtle bg-surface-inset/60 text-fg-muted hover:text-fg-strong"
           }`}
         >
           {audioEnabled ? (
-            <FiVolume2 aria-hidden="true" className="w-3.5 h-3.5" />
+            <FiVolume2 aria-hidden="true" className="w-3 h-3" />
           ) : (
-            <FiVolumeX aria-hidden="true" className="w-3.5 h-3.5" />
+            <FiVolumeX aria-hidden="true" className="w-3 h-3" />
           )}
         </button>
       </div>

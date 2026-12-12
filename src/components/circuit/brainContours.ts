@@ -90,14 +90,14 @@ export interface GyriCloudNodeSpec {
 export const BRAIN_HALF_EXTENT = 5.0;
 export const BRAIN_WORLD_SPAN = BRAIN_HALF_EXTENT * 2.0;
 
-/** Open longitudinal medial fissure half-width (`0.39` total canyon width). */
-export const FISSURE_X = 0.195;
-/** Twin vertical medial trunk rail X-offset flanking the open fissure (`x = ±0.22`). */
-export const MEDIAL_RAIL_X = 0.22;
+/** Open longitudinal medial fissure half-width (`0.31` tight anatomical canyon width). */
+export const FISSURE_X = 0.155;
+/** Twin vertical medial trunk rail X-offset flanking the open fissure (`x = ±0.185`). */
+export const MEDIAL_RAIL_X = 0.185;
 
 const POLE_TOP_Y = 3.94;
 const POLE_BOT_Y = -3.56;
-const HALF_KERF = 0.072;
+const HALF_KERF = 0.036;
 
 const ACCENT_BY_DOMAIN: Record<
   BrainContourDomainId,
@@ -125,42 +125,43 @@ export function seededRandom(seed: number): number {
 
 /**
  * Dorsal lateral silhouette of the right cerebral hemisphere for sy ∈ [POLE_BOT_Y, POLE_TOP_Y].
- * Features 10 sculpted rounded cortical gyri crowns separated by crisp sulcal indentations,
- * prominent Sylvian/Central/Pre-occipital clefts, and deep anterior/posterior polar notches.
+ * Sculpted as a natural elongated dorsal cerebral ovoid (~0.80 width-to-length ratio) with
+ * fuller rounded frontal poles, 12 smooth cortical gyri crowns, and crisp sulcal notches.
  */
 export function rightCorticalOuterX(sy: number): number {
   const midY = (POLE_TOP_Y + POLE_BOT_Y) * 0.5; // +0.19
   const halfSpan = (POLE_TOP_Y - POLE_BOT_Y) * 0.5; // 3.75
   const u = Math.max(-1, Math.min(1, (sy - midY) / halfSpan));
 
-  // Rounded polar arch with deeper anterior & posterior interhemispheric polar clefts
-  const polarArch = Math.pow(Math.max(0, 1 - u * u), 0.43);
+  // Rounded polar arch with natural anterior & posterior interhemispheric polar clefts
+  const polarArch = Math.pow(Math.max(0, 1 - u * u), 0.41);
   const polarCleft =
     1.0 -
-    0.18 * Math.exp(-Math.pow((1 - Math.abs(u)) / 0.075, 2));
+    0.16 * Math.exp(-Math.pow((1 - Math.abs(u)) / 0.072, 2));
 
-  // Anatomical cephalic width: broad temporal-parietal convexity, tapered frontal pole
+  // Natural dorsal cerebral ovoid: fuller rounded frontal convexity + balanced parietal arc
   const macroWidth =
-    3.58 *
+    3.08 *
     (1.0 -
-      0.165 * u -
-      0.075 * u * u +
-      0.095 * Math.exp(-Math.pow((u + 0.12) / 0.34, 2)));
+      0.088 * u -
+      0.055 * u * u +
+      0.075 * Math.exp(-Math.pow((u + 0.1) / 0.36, 2)) +
+      0.052 * Math.exp(-Math.pow((u - 0.54) / 0.32, 2)));
 
-  // 10 rounded cortical gyri crowns (`-depth * |sin|^3.4` carves narrow inward sulci
-  // between smooth convex gyral bulges so the outline never looks spiky!)
+  // 12 rounded cortical gyri crowns (`-depth * |sin|^3.2` carves narrow inward sulci
+  // between smooth convex gyral bulges)
   const theta = Math.acos(Math.max(-1, Math.min(1, u))); // 0 at frontal pole -> PI at occipital pole
   const gyriScallops =
-    -0.115 *
-    Math.pow(Math.abs(Math.sin(theta * 10.0 + 0.28)), 3.4) *
+    -0.105 *
+    Math.pow(Math.abs(Math.sin(theta * 12.0 + 0.24)), 3.2) *
     Math.sin(theta);
 
   // Deeper major anatomical sulcal indentations (Central, Sylvian/Lateral, Pre-occipital)
   const majorSulci =
-    -0.145 * Math.exp(-Math.pow((u - 0.33) / 0.068, 2)) - // Central sulcus notch
-    0.195 * Math.exp(-Math.pow((u - 0.02) / 0.082, 2)) - // Deep Sylvian lateral cleft
-    0.155 * Math.exp(-Math.pow((u + 0.52) / 0.072, 2)) - // Pre-occipital notch
-    0.085 * Math.exp(-Math.pow((u - 0.66) / 0.065, 2)); // Superior frontal sulcus
+    -0.125 * Math.exp(-Math.pow((u - 0.33) / 0.065, 2)) - // Central sulcus notch
+    0.165 * Math.exp(-Math.pow((u - 0.02) / 0.078, 2)) - // Deep Sylvian lateral cleft
+    0.135 * Math.exp(-Math.pow((u + 0.52) / 0.068, 2)) - // Pre-occipital notch
+    0.075 * Math.exp(-Math.pow((u - 0.66) / 0.062, 2)); // Superior frontal sulcus
 
   const rawX = (macroWidth + gyriScallops + majorSulci) * polarCleft;
   return FISSURE_X + Math.max(0, (rawX - FISSURE_X) * polarArch);
@@ -182,21 +183,31 @@ export function hubClearanceX(sy: number): number {
   return Math.max(FISSURE_X, diamondX);
 }
 
-/** Central sulcus separating Frontal die from Parietal & Temporal dies. */
+/** Central sulcus separating Frontal die from Parietal & Temporal dies with gyral undulation. */
 function centralSulcusY(sx: number): number {
-  const t = Math.max(0, Math.min(1, (sx - 0.58) / 2.75));
-  return 0.72 + 0.68 * t + 0.09 * Math.sin(t * Math.PI * 2.0);
+  const t = Math.max(0, Math.min(1, (sx - 0.52) / 2.38));
+  return (
+    0.72 +
+    0.64 * t +
+    0.115 * Math.sin(t * Math.PI * 2.4) +
+    0.042 * Math.cos(t * Math.PI * 5.0)
+  );
 }
 
 /** Parieto-occipital sulcus separating Parietal & Temporal dies from Occipital die. */
 function occipitalSulcusY(sx: number): number {
-  const t = Math.max(0, Math.min(1, (sx - FISSURE_X) / 3.1));
-  return -1.56 - 0.44 * t - 0.08 * Math.sin(t * Math.PI);
+  const t = Math.max(0, Math.min(1, (sx - FISSURE_X) / 2.65));
+  return (
+    -1.56 -
+    0.42 * t -
+    0.095 * Math.sin(t * Math.PI * 2.2) +
+    0.035 * Math.sin(t * Math.PI * 4.4)
+  );
 }
 
 /** Sylvian / superior-temporal sulcus separating medial Parietal die from lateral Temporal die. */
 function sylvianSulcusX(sy: number): number {
-  return 1.92 + 0.17 * sy - 0.09 * sy * sy;
+  return 1.66 + 0.14 * sy - 0.072 * sy * sy + 0.05 * Math.sin(sy * 2.8);
 }
 
 // ── Polygon Corner Rounding & Catmull-Rom -> Cubic Bezier Conversion ───────
@@ -590,22 +601,22 @@ function buildDiamondHubCallosumRaw(): Point2D[] {
 }
 
 /**
- * 10th Beveled Silicon Die: Symmetric posterior-inferior Cerebellum + Brainstem Uplink
- * (`sy ∈ [-3.78, -4.68]`, `sx ∈ [-1.65, +1.65]`, `domainId: "occipital"`, `accent: "quaternary"`).
+ * 10th Beveled Silicon Die: Full Nestled Bilateral Striated Cerebellum + Brainstem Uplink
+ * (`sy ∈ [-3.48, -4.76]`, `sx ∈ [-1.76, +1.76]`, `domainId: "occipital"`, `accent: "primary"`).
  */
 function buildBrainstemUplinkRaw(): Point2D[] {
   const rightHalf: Point2D[] = [
-    [0.0, -3.82], // Superior vermis medial notch
-    [0.42, -3.78],
-    [0.98, -3.79],
-    [1.46, -3.86],
-    [1.65, -3.98], // Lateral striated cerebellar wing apex
-    [1.56, -4.13],
-    [1.24, -4.24],
-    [0.76, -4.29],
-    [0.39, -4.32], // Cerebellar peduncle junction into brainstem trunk
-    [0.33, -4.48],
-    [0.27, -4.68], // Inferior spinal uplink terminal
+    [0.0, -3.62], // Superior vermis notch tucked cleanly beneath medial occipital cleft
+    [0.44, -3.55], // Superior cerebellar margin hugging occipital curve
+    [0.98, -3.48],
+    [1.48, -3.56],
+    [1.76, -3.76], // Full rounded lateral cerebellar hemisphere wing
+    [1.72, -4.02],
+    [1.44, -4.24],
+    [0.96, -4.36],
+    [0.44, -4.39], // Cerebellar peduncle junction into brainstem trunk
+    [0.34, -4.56],
+    [0.26, -4.76], // Inferior spinal uplink terminal
   ];
 
   const full: Point2D[] = [];
@@ -773,13 +784,13 @@ export const CHIPLET_CONTOURS: readonly ChipletContourSpec[] = [
 ];
 
 const interARightContour = buildClosedBezierContour(
-  buildRightSplitInterposerRaw(1.0, 0.06, 0.215),
+  buildRightSplitInterposerRaw(1.0, 0.04, 0.175),
   0.2
 );
 const interALeftContour = mirrorContourX(interARightContour);
 
 const interBRightContour = buildClosedBezierContour(
-  buildRightSplitInterposerRaw(0.94, 0.01, 0.24),
+  buildRightSplitInterposerRaw(0.94, 0.0, 0.2),
   0.2
 );
 const interBLeftContour = mirrorContourX(interBRightContour);
@@ -893,10 +904,10 @@ function generateArteriesAndPinpointSparks(): {
     tryAddSpark(cx, cy, true, 0.18);
   }
 
-  // 2. Twin Vertical Medial Trunk Rail Vertices (`sx = ±0.31` inside die borders, flanking fissure!)
+  // 2. Twin Vertical Medial Trunk Rail Vertices (`sx = ±0.26` inside die borders, flanking fissure!)
   for (const sy of [1.32, 1.82, 2.34, 2.86, 3.32, -1.24, -1.82, -2.36, -2.92]) {
-    tryAddSpark(0.31, sy, false, 0.24);
-    tryAddSpark(-0.31, sy, false, 0.24);
+    tryAddSpark(0.26, sy, false, 0.24);
+    tryAddSpark(-0.26, sy, false, 0.24);
   }
 
   // 3. 45° Octilinear Radial PCB Artery Trees fanning from Diamond Core into Cortical Gyri
@@ -907,28 +918,28 @@ function generateArteriesAndPinpointSparks(): {
     weight: "primary" | "capillary";
   }> = [
     // Anterior Frontal arteries (45° diagonal + vertical trunks)
-    { start: [0.32, 1.24], waypoints: [[0.32, 1.72], [0.54, 1.94], [0.54, 2.48], [0.78, 2.72], [0.78, 3.34]], weight: "primary" },
-    { start: [0.52, 1.08], waypoints: [[0.98, 1.54], [0.98, 2.12], [1.28, 2.42], [1.28, 2.98], [1.54, 3.24]], weight: "primary" },
-    { start: [0.72, 0.92], waypoints: [[1.38, 1.58], [1.86, 1.58], [2.24, 1.96], [2.24, 2.44]], weight: "primary" },
-    { start: [0.98, 1.54], waypoints: [[1.52, 2.08], [1.84, 2.08], [2.06, 2.66]], weight: "capillary" },
-    { start: [1.38, 1.58], waypoints: [[1.76, 1.96], [2.46, 1.96], [2.74, 2.24]], weight: "capillary" },
-    { start: [0.54, 2.48], waypoints: [[0.34, 2.68], [0.34, 3.44]], weight: "capillary" },
+    { start: [0.3, 1.24], waypoints: [[0.3, 1.72], [0.52, 1.94], [0.52, 2.48], [0.74, 2.7], [0.74, 3.32]], weight: "primary" },
+    { start: [0.5, 1.08], waypoints: [[0.92, 1.5], [0.92, 2.1], [1.2, 2.38], [1.2, 2.94], [1.44, 3.18]], weight: "primary" },
+    { start: [0.68, 0.92], waypoints: [[1.26, 1.5], [1.68, 1.5], [2.02, 1.84], [2.02, 2.32]], weight: "primary" },
+    { start: [0.92, 1.5], waypoints: [[1.4, 1.98], [1.7, 1.98], [1.9, 2.52]], weight: "capillary" },
+    { start: [1.26, 1.5], waypoints: [[1.6, 1.84], [2.14, 1.84], [2.38, 2.08]], weight: "capillary" },
+    { start: [0.52, 2.48], waypoints: [[0.32, 2.68], [0.32, 3.42]], weight: "capillary" },
 
     // Lateral Parietal -> Temporal arteries (horizontal + 45° sweeps)
-    { start: [0.96, 0.42], waypoints: [[1.42, 0.88], [1.86, 0.88], [2.28, 1.3], [2.82, 1.3]], weight: "primary" },
-    { start: [1.08, 0.16], waypoints: [[1.56, 0.16], [1.84, 0.44], [2.36, 0.44], [2.74, 0.82], [3.16, 0.82]], weight: "primary" },
-    { start: [1.1, -0.08], waypoints: [[1.62, -0.08], [1.88, -0.34], [2.42, -0.34], [2.84, -0.76], [3.24, -0.36]], weight: "primary" },
-    { start: [0.94, -0.34], waypoints: [[1.44, -0.84], [1.82, -0.84], [2.26, -1.28], [2.78, -1.28]], weight: "primary" },
-    { start: [1.56, 0.16], waypoints: [[2.18, 0.16], [2.64, 0.16], [3.14, 0.16]], weight: "capillary" },
-    { start: [1.44, -0.84], waypoints: [[1.44, -1.32], [1.74, -1.62]], weight: "capillary" },
-    { start: [2.26, -1.28], waypoints: [[2.58, -0.96], [3.04, -0.96]], weight: "capillary" },
+    { start: [0.92, 0.42], waypoints: [[1.32, 0.82], [1.66, 0.82], [2.02, 1.18], [2.46, 1.18]], weight: "primary" },
+    { start: [1.02, 0.16], waypoints: [[1.42, 0.16], [1.66, 0.4], [2.08, 0.4], [2.42, 0.74], [2.72, 0.74]], weight: "primary" },
+    { start: [1.04, -0.08], waypoints: [[1.46, -0.08], [1.68, -0.3], [2.12, -0.3], [2.48, -0.66], [2.78, -0.36]], weight: "primary" },
+    { start: [0.9, -0.34], waypoints: [[1.32, -0.76], [1.64, -0.76], [2.02, -1.14], [2.42, -1.14]], weight: "primary" },
+    { start: [1.42, 0.16], waypoints: [[1.94, 0.16], [2.32, 0.16], [2.7, 0.16]], weight: "capillary" },
+    { start: [1.32, -0.76], waypoints: [[1.32, -1.24], [1.6, -1.52]], weight: "capillary" },
+    { start: [2.02, -1.14], waypoints: [[2.28, -0.88], [2.62, -0.88]], weight: "capillary" },
 
     // Posterior Parietal -> Occipital arteries (descending 45° trunks)
-    { start: [0.68, -0.66], waypoints: [[1.18, -1.16], [1.18, -1.72], [1.58, -2.12], [1.96, -2.5]], weight: "primary" },
-    { start: [0.46, -0.88], waypoints: [[0.82, -1.24], [0.82, -1.94], [1.18, -2.3], [1.18, -2.84], [1.46, -3.12]], weight: "primary" },
-    { start: [0.31, -1.16], waypoints: [[0.31, -1.76], [0.56, -2.01], [0.56, -2.64], [0.78, -2.86], [0.78, -3.22]], weight: "primary" },
-    { start: [1.58, -2.12], waypoints: [[2.08, -2.12], [2.44, -2.48]], weight: "capillary" },
-    { start: [0.82, -1.94], waypoints: [[0.82, -2.54], [0.42, -2.94]], weight: "capillary" },
+    { start: [0.66, -0.66], waypoints: [[1.08, -1.08], [1.08, -1.66], [1.44, -2.02], [1.78, -2.36]], weight: "primary" },
+    { start: [0.44, -0.88], waypoints: [[0.76, -1.2], [0.76, -1.88], [1.08, -2.2], [1.08, -2.76], [1.34, -3.02]], weight: "primary" },
+    { start: [0.28, -1.16], waypoints: [[0.28, -1.74], [0.52, -1.98], [0.52, -2.6], [0.72, -2.8], [0.72, -3.18]], weight: "primary" },
+    { start: [1.44, -2.02], waypoints: [[1.86, -2.02], [2.18, -2.34]], weight: "capillary" },
+    { start: [0.76, -1.88], waypoints: [[0.76, -2.48], [0.4, -2.84]], weight: "capillary" },
   ];
 
   for (const seed of rightArterySeeds) {
@@ -960,15 +971,17 @@ function generateArteriesAndPinpointSparks(): {
     }
   }
 
-  // 4. Brainstem & Striated Cerebellum Uplink Column (`brainstem-uplink`)
+  // 4. Brainstem & Full Nestled Striated Cerebellum Uplink Column (`brainstem-uplink`)
   const brainstemArteries: Point2D[][] = [
-    [[0.0, -3.94], [0.0, -4.56]],
-    [[0.18, -3.92], [0.18, -4.54]],
-    [[-0.18, -3.92], [-0.18, -4.54]],
-    [[0.36, -3.9], [0.78, -3.94], [1.28, -4.02]],
-    [[-0.36, -3.9], [-0.78, -3.94], [-1.28, -4.02]],
-    [[0.34, -4.08], [0.74, -4.12], [1.14, -4.14]],
-    [[-0.34, -4.08], [-0.74, -4.12], [-1.14, -4.14]],
+    [[0.0, -3.72], [0.0, -4.64]],
+    [[0.18, -3.74], [0.18, -4.6]],
+    [[-0.18, -3.74], [-0.18, -4.6]],
+    [[0.38, -3.66], [0.96, -3.66], [1.52, -3.8]],
+    [[-0.38, -3.66], [-0.96, -3.66], [-1.52, -3.8]],
+    [[0.38, -3.92], [0.92, -3.94], [1.44, -4.06]],
+    [[-0.38, -3.92], [-0.92, -3.94], [-1.44, -4.06]],
+    [[0.36, -4.16], [0.84, -4.2], [1.22, -4.24]],
+    [[-0.36, -4.16], [-0.84, -4.2], [-1.22, -4.24]],
   ];
   for (const chain of brainstemArteries) {
     arteries.push({
@@ -991,31 +1004,63 @@ export const ARTERY_PATHS: readonly ArteryPathSpec[] = ARTERY_NETWORK.arteries;
 
 // ── 1,800-Node Split-Hemisphere Volumetric Gyri Point-Cloud & Filaments ────
 
-/** 3D sculpted cortical dome + folded gyral ridge elevation for Stratum 3. */
+/**
+ * Full-volume 3D anatomical cranial vault + folded gyral relief elevation (~5× deeper
+ * than planar wafers) plus tucked bilateral 3D cerebellar vault for `sy < -3.48`.
+ */
 export function cloudCanopyDomeHeight(sx: number, sy: number): number {
-  // Brainstem region (`sy < -3.65`)
-  if (sy < -3.65) {
-    const bw = Math.abs(sx) / 1.65;
-    return Math.max(0.04, 0.24 * (1 - bw * bw));
+  // Bilateral tucked 3D cerebellar hemispheres + tapered brainstem trunk (`sy < -3.48`)
+  if (sy < -3.48) {
+    const bw = Math.abs(sx) / 1.82;
+    const fy = Math.abs(sy + 3.92) / 0.56;
+    const rad = Math.min(1, bw * bw + fy * fy);
+    const vermisDip = 1.0 - 0.36 * Math.exp(-Math.pow(sx / 0.24, 2));
+    const foliaFold = 0.032 * Math.sin((sy + 3.55) * 18.0);
+    const mound = Math.pow(Math.max(0, 1 - rad), 0.62);
+    const stemTaper = sy < -4.32 ? Math.max(0.08, 0.24 * Math.exp(-Math.pow(sx / 0.34, 2))) : 0;
+    return Math.max(0.06, 0.44 * mound * vermisDip + foliaFold * mound + stemTaper);
   }
 
-  const nx = sx / 3.55;
-  const ny = (sy - 0.18) / 3.78;
-  const r2 = nx * nx + ny * ny;
-  const macroDome = Math.max(0, 1 - r2);
-  // Crisp open interhemispheric valley over longitudinal fissure (except over diamond core!)
-  const inCore = Math.max(0, 1 - (Math.abs(sx) / 0.95 + Math.abs(sy - CORE_CENTER_Y) / 0.98));
-  const fissureCleft =
-    inCore > 0.05
-      ? 1.0 + inCore * 0.22
-      : 1.0 - 0.65 * Math.exp(-Math.pow(sx / 0.28, 2));
+  const ax = Math.abs(sx);
+  const nx = sx / 3.12;
+  const ny = (sy - 0.32) / 3.92;
+  const r2 = Math.min(1, nx * nx + ny * ny);
+  const macroDome = Math.pow(Math.max(0, 1 - r2), 0.50);
 
-  // Folded cortical gyri ridge undulation
+  // Full plump bilateral hemisphere crowns extending cleanly through frontal & parietal domes
+  const bilateralCrown =
+    0.22 * Math.exp(-Math.pow((ax - 1.18) / 1.25, 2) - Math.pow((sy - 0.55) / 2.75, 2));
+  const temporalBulge =
+    0.12 * Math.exp(-Math.pow((ax - 2.25) / 0.85, 2) - Math.pow((sy + 0.1) / 1.55, 2));
+
+  // Deep interhemispheric longitudinal valley along sx -> 0
+  const canyonDip = 0.42 + 0.58 * (1 - Math.exp(-Math.pow(Math.max(0, ax - 0.12) / 0.46, 2)));
+
+  // Soft 3D lobe pillowing across Central, Occipital & Sylvian sulci (without harsh shelves)
+  const dCentral = Math.abs(sy - centralSulcusY(ax));
+  const dOccipital = Math.abs(sy - occipitalSulcusY(ax));
+  const dSylvian = Math.abs(ax - sylvianSulcusX(sy));
+  const sulcusGroove =
+    1.0 -
+    0.065 * Math.exp(-Math.pow(dCentral / 0.24, 2)) -
+    0.08 * Math.exp(-Math.pow(dOccipital / 0.24, 2)) -
+    0.075 * Math.exp(-Math.pow(dSylvian / 0.26, 2));
+
+  const edgeDamp = Math.min(1, macroDome * 1.45);
   const gyriRidge =
-    0.065 *
-    Math.sin(Math.hypot(sx, sy - 0.1) * 4.8 - Math.atan2(sy, Math.abs(sx) + 0.2) * 3.0);
+    (0.046 * Math.sin(Math.hypot(sx, sy - 0.1) * 4.8 - Math.atan2(sy, ax + 0.2) * 3.0) +
+      0.022 * Math.cos(sx * 3.6 + sy * 2.9)) *
+    edgeDamp;
 
-  return Math.max(0.02, (0.44 * Math.pow(macroDome, 0.72) + gyriRidge * macroDome) * fissureCleft);
+  const hemisphereHeight =
+    (1.06 * macroDome + bilateralCrown + temporalBulge + gyriRidge) * canyonDip * sulcusGroove;
+
+  // Level, recessed Thalamic / Callosal cradle nestled between the taller hemispheres (zero volcano cone!)
+  const inCore = Math.max(0, 1 - (ax / 0.96 + Math.abs(sy - CORE_CENTER_Y) / 1.0));
+  const coreSmooth = inCore * inCore * (3 - 2 * inCore);
+  const thalamicCradle = 0.58 + 0.10 * coreSmooth;
+
+  return Math.max(0.06, hemisphereHeight * (1 - coreSmooth) + thalamicCradle * coreSmooth);
 }
 
 function classifyDomainAt(sx: number, sy: number): {
@@ -1056,7 +1101,7 @@ function buildVolumetricGyriCloud(): {
     scaleMult = 1.0
   ): number => {
     const { domainIndex, accentIndex } = classifyDomainAt(sx, sy);
-    const distFromCore = Math.hypot(sx / 3.45, (sy - CORE_CENTER_Y) / 3.75);
+    const distFromCore = Math.hypot(sx / 3.05, (sy - CORE_CENTER_Y) / 3.75);
     const coreProximity = Math.max(0, Math.min(1, 1 - Math.pow(distFromCore, 0.82)));
     const wy = cloudCanopyDomeHeight(sx, sy) + yLift;
     nodes.push({
@@ -1071,14 +1116,14 @@ function buildVolumetricGyriCloud(): {
   };
 
   // 1. 28 Bilaterally Paired Folded Cortical Gyri Ribbons (14 per hemisphere × 54 samples = 1,512 nodes!)
-  // Strictly keeping |sx| >= 0.215 so the longitudinal medial fissure stays razor-sharp & open!
+  // Strictly keeping |sx| >= 0.185 so the longitudinal medial fissure stays razor-sharp & open!
   const ribbonCount = 14;
   const samplesPerRibbon = 54;
 
   for (let r = 0; r < ribbonCount; r++) {
     const frac = (r + 0.5) / ribbonCount; // radial shell from inner medial gyri (0.04) to outer scalloped rim (0.96)
     const foldFreq = 4.0 + (r % 4) * 1.5;
-    const foldAmp = 0.085 * (1 - frac * 0.35);
+    const foldAmp = 0.08 * (1 - frac * 0.35);
 
     for (const sign of [1, -1] as const) {
       let prevIdx = -1;
@@ -1086,7 +1131,7 @@ function buildVolumetricGyriCloud(): {
         const t = (s + 0.5) / samplesPerRibbon;
         const syBase = POLE_BOT_Y + 0.16 + (POLE_TOP_Y - 0.32 - POLE_BOT_Y) * t;
         const outerX = rightCorticalOuterX(syBase) - 0.08;
-        const innerX = Math.max(0.225, hubClearanceX(syBase) + 0.04);
+        const innerX = Math.max(0.185, hubClearanceX(syBase) + 0.04);
         if (outerX <= innerX + 0.05) {
           prevIdx = -1;
           continue;
@@ -1139,17 +1184,17 @@ function buildVolumetricGyriCloud(): {
     }
   }
 
-  // 3. Striated Cerebellar Folia & Tapered Brainstem Trunk (~140 nodes -> total ~1,812 nodes!)
-  for (let folia = 0; folia < 5; folia++) {
-    const syBase = -3.84 - folia * 0.095;
-    const span = 1.56 - folia * 0.15;
+  // 3. Striated Cerebellar Folia & Tapered Brainstem Trunk (~150 nodes -> total ~1,820 nodes!)
+  for (let folia = 0; folia < 6; folia++) {
+    const syBase = -3.64 - folia * 0.115;
+    const span = 1.66 - folia * 0.12;
     for (const sign of [1, -1] as const) {
       let prevIdx = -1;
       const steps = 11;
       for (let s = 0; s < steps; s++) {
         const t = (s + 0.5) / steps;
         const sx = sign * (0.14 + t * (span - 0.14));
-        const sy = syBase - Math.sin(t * Math.PI) * 0.06;
+        const sy = syBase - Math.sin(t * Math.PI) * 0.085;
         const idx = pushNode(sx, sy, 0.03 + (1 - t) * 0.08, (t + folia * 0.2) % 1, 0.92);
         if (prevIdx !== -1) filamentIndices.push(prevIdx, idx);
         prevIdx = idx;
@@ -1158,11 +1203,11 @@ function buildVolumetricGyriCloud(): {
   }
 
   // Brainstem vertical spinal signal columns
-  for (const colX of [-0.22, -0.08, 0.08, 0.22]) {
+  for (const colX of [-0.2, -0.07, 0.07, 0.2]) {
     let prevIdx = -1;
     for (let s = 0; s < 8; s++) {
       const t = s / 7;
-      const sy = -3.86 - t * 0.78;
+      const sy = -3.72 - t * 0.95;
       const sx = colX * (1 - t * 0.18);
       const idx = pushNode(sx, sy, 0.04 + (1 - t) * 0.06, t, 1.05);
       if (prevIdx !== -1) filamentIndices.push(prevIdx, idx);
