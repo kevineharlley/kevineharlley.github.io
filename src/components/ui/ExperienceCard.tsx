@@ -15,6 +15,14 @@ import {
   ACCENT_TEXT,
 } from "@/lib/accent";
 
+export interface ExperienceCardProps extends Omit<WorkExperience, "icon"> {
+  iconNode?: ReactNode;
+  subModuleId?: string;
+  isSubActive?: boolean;
+  onSubMouseEnter?: () => void;
+  onSubMouseLeave?: () => void;
+}
+
 export function ExperienceCard({
   company,
   role,
@@ -26,19 +34,26 @@ export function ExperienceCard({
   logo,
   iconNode,
   accent,
-}: Omit<WorkExperience, "icon"> & { iconNode?: ReactNode }) {
+  subModuleId,
+  isSubActive = false,
+  onSubMouseEnter,
+  onSubMouseLeave,
+}: ExperienceCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const isPrimary = tier === "primary";
 
   return (
-    <article
-      data-ui-surface
-      data-open={isOpen ? "true" : undefined}
-      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl flex flex-col gap-3.5 text-left transition-all duration-300 w-full relative ${
-        isPrimary ? "p-5 sm:p-6 shadow-md" : "p-4 sm:p-5"
-      }`}
-    >
+    <div className="w-full" onMouseEnter={onSubMouseEnter} onMouseLeave={onSubMouseLeave}>
+      <article
+        data-ui-surface
+        data-sub-module={subModuleId}
+        data-sub-active={isSubActive ? "true" : undefined}
+        data-open={isOpen ? "true" : undefined}
+        className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl flex flex-col gap-3.5 text-left transition-all duration-300 w-full relative ${
+          isPrimary ? "p-5 sm:p-6 shadow-md" : "p-4 sm:p-5"
+        }`}
+      >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
           <div
@@ -127,6 +142,7 @@ export function ExperienceCard({
           </ul>
         </SchematicDisclosurePanel>
       )}
-    </article>
+      </article>
+    </div>
   );
 }

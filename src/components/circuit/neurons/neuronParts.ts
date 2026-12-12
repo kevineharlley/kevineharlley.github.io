@@ -30,9 +30,20 @@ export interface BuiltStopNeuronData {
   smdMatrices: Matrix4[];
   bgaMatrices: Matrix4[];
   haloPointsGeo: BufferGeometry;
+  subModuleCenters: readonly (readonly [number, number, number])[];
 }
 
-// ── Merge Non-Indexed Geometries Preserving Position, Normal & UV ──────────
+export function tagSubPart<T extends BufferGeometry>(geo: T, subPartId: number): T {
+  const posAttr = geo.getAttribute("position");
+  if (!posAttr) return geo;
+  const count = posAttr.count;
+  const arr = new Float32Array(count);
+  arr.fill(subPartId);
+  geo.setAttribute("aSubPartId", new Float32BufferAttribute(arr, 1));
+  return geo;
+}
+
+// ── Merge Non-Indexed Geometries Preserving Position, Normal, UV & SubPartId ──
 
 export function mergePartsWithUV(parts: BufferGeometry[]): BufferGeometry {
   const nonIndexed = parts.map((g) => {
@@ -55,12 +66,14 @@ export function mergePartsWithUV(parts: BufferGeometry[]): BufferGeometry {
   const positions = new Float32Array(totalVerts * 3);
   const normals = new Float32Array(totalVerts * 3);
   const uvs = new Float32Array(totalVerts * 2);
+  const subPartIds = new Float32Array(totalVerts);
 
   let offset = 0;
   for (const g of nonIndexed) {
     const posAttr = g.getAttribute("position");
     const normAttr = g.getAttribute("normal");
     const uvAttr = g.getAttribute("uv");
+    const subAttr = g.getAttribute("aSubPartId");
     const count = posAttr.count;
     for (let i = 0; i < count; i++) {
       const dst3 = (offset + i) * 3;
@@ -73,6 +86,7 @@ export function mergePartsWithUV(parts: BufferGeometry[]): BufferGeometry {
       normals[dst3 + 2] = normAttr.getZ(i);
       uvs[dst2] = uvAttr.getX(i);
       uvs[dst2 + 1] = uvAttr.getY(i);
+      subPartIds[offset + i] = subAttr ? subAttr.getX(i) : -1.0;
     }
     offset += count;
     g.dispose();
@@ -86,6 +100,7 @@ export function mergePartsWithUV(parts: BufferGeometry[]): BufferGeometry {
   merged.setAttribute("position", new Float32BufferAttribute(positions, 3));
   merged.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   merged.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  merged.setAttribute("aSubPartId", new Float32BufferAttribute(subPartIds, 1));
   merged.computeBoundingSphere();
   return merged;
 }
@@ -436,6 +451,8 @@ export interface EdgeBusBankSpec {
   landingR: number;
   /** Number of parallel equidistant lanes per bank (default 4). */
   lanes?: number;
+  /** Optional sub-module index for 1-to-1 hardware/UI bidirectional highlighting. */
+  subPartId?: number;
 }
 
 export interface EdgeBusManifoldOptions {
@@ -552,6 +569,9 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
 
     const lanes = bank.lanes ?? 4;
     const laneMid = (lanes - 1) * 0.5;
+    const subId = bank.subPartId ?? -1;
+    const maybeTag = <T extends BufferGeometry>(g: T): T =>
+      subId >= 0 ? tagSubPart(g, subId) : g;
     const couplerCenterR = bank.couplerEdgeR + couplerDepth * 0.5;
     const couplerExitR = bank.couplerEdgeR + couplerDepth;
     const couplerInR = bank.couplerEdgeR - 0.003;
@@ -613,16 +633,18 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
       }
 
       busParts.push(
-        buildTaperedTube(traceCurve, 12, 6, 0.0036, 0.0034, 0.0, 1.0, 0.08, 0.22)
+        maybeTag(
+          buildTaperedTube(traceCurve, 12, 6, 0.0036, 0.0034, 0.0, 1.0, 0.08, 0.22)
+        )
       );
 
       const startPad = new CylinderGeometry(0.0068, 0.0076, 0.0035, 10);
       startPad.translate(pStart.x, traceY, pStart.z);
-      busParts.push(setConstantUv(startPad, 0.12, 0.14));
+      busParts.push(maybeTag(setConstantUv(startPad, 0.12, 0.14)));
 
       const couplerPad = new CylinderGeometry(0.0062, 0.0070, 0.0035, 10);
       couplerPad.translate(pEnd.x, traceY, pEnd.z);
-      busParts.push(setConstantUv(couplerPad, 0.88, 0.14));
+      busParts.push(maybeTag(setConstantUv(couplerPad, 0.88, 0.14)));
     }
 
     // 2. Flush Edge-Mounted CPO Optical Coupler Block (`vUv.y ∈ [0.35, 0.46]`)
@@ -639,7 +661,7 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
       ty: baseY + 0.01,
       tz: cosT * couplerCenterR,
     });
-    busParts.push(remapUvBand(coupler, 0.35, 0.46, true));
+    busParts.push(maybeTag(remapUvBand(coupler, 0.35, 0.46, true)));
 
     // Perimeter landing dock ferrule block at `bank.landingR`
     const dockBlock = createChamferedPackage({
@@ -654,7 +676,7 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
       ty: landingY + 0.007,
       tz: cosT * bank.landingR,
     });
-    busParts.push(remapUvBand(dockBlock, 0.35, 0.46, true));
+    busParts.push(maybeTag(remapUvBand(dockBlock, 0.35, 0.46, true)));
 
     // 3. Laminar Parallel Equidistant Crystal Ribbon Waveguides (`vUv.y ∈ [0.58, 0.96]`)
     for (let l = 0; l < lanes; l++) {
@@ -687,12 +709,16 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
 
       // Thin inner photonic core filament -> Bucket 0 opaque-bus
       busParts.push(
-        buildTaperedTube(fiberCurve, 20, 6, 0.0021, 0.0015, 0.0, 1.0, 0.58, 0.96)
+        maybeTag(
+          buildTaperedTube(fiberCurve, 20, 6, 0.0021, 0.0015, 0.0, 1.0, 0.58, 0.96)
+        )
       );
 
       // Outer crystal glass cladding -> Bucket 3 crystal-ribbon
       ribbonParts.push(
-        buildTaperedTube(fiberCurve, 20, 8, 0.0054, 0.0034, 0.0, 1.0, 0.58, 0.96)
+        maybeTag(
+          buildTaperedTube(fiberCurve, 20, 8, 0.0054, 0.0034, 0.0, 1.0, 0.58, 0.96)
+        )
       );
 
       // Precision mid-span metallic resonator collar (`t = 0.5`)
@@ -702,7 +728,7 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
       const midCollar = new CylinderGeometry(0.0056, 0.0056, 0.012, 10);
       midCollar.applyQuaternion(TMP_ORIENT_QUAT);
       midCollar.translate(midPos.x, midPos.y, midPos.z);
-      busParts.push(setConstantUv(midCollar, 0.5, 0.41));
+      busParts.push(maybeTag(setConstantUv(midCollar, 0.5, 0.41)));
     }
   }
 
@@ -737,12 +763,13 @@ export interface CoplanarBridgeSpec {
   y?: number;
   ry?: number;
   height?: number;
+  subPartId?: number;
 }
 
 export function createCoplanarSiliconBridges(
   specs: CoplanarBridgeSpec[]
 ): BufferGeometry[] {
-  return specs.map(({ x, z, width, depth, y = 0.016, ry = 0, height = 0.012 }) => {
+  return specs.map(({ x, z, width, depth, y = 0.016, ry = 0, height = 0.012, subPartId }) => {
     const strip = createChamferedPackage({
       width,
       depth,
@@ -755,7 +782,8 @@ export function createCoplanarSiliconBridges(
       tz: z,
       ry,
     });
-    return remapUvBand(strip, 0.08, 0.22, false);
+    const uvMapped = remapUvBand(strip, 0.08, 0.22, false);
+    return subPartId !== undefined ? tagSubPart(uvMapped, subPartId) : uvMapped;
   });
 }
 

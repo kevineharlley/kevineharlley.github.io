@@ -1,4 +1,4 @@
-// Stop 01 (About): Co-Packaged Optical Crossbar & Silicon-Photonics Router
+// Stop 01 (About): Co-Packaged Optical Crossbar & Silicon-Photonics Triad (4 Sub-Modules)
 
 import { OctahedronGeometry } from "three";
 import {
@@ -12,159 +12,186 @@ import {
   createSmdCapacitorRing,
   createVentralDockCollar,
   mergePartsWithUV,
+  tagSubPart,
   type BuiltStopNeuronData,
+  type CoplanarBridgeSpec,
+  type EdgeBusBankSpec,
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // 1. Nested Jewel Soma: Inset Silicon-Photonics Core + Outer Diamond-Beveled Crystal Canopy
-  const innerCrystal = new OctahedronGeometry(0.165, 0);
-  innerCrystal.scale(1.15, 0.68, 1.15);
-  innerCrystal.translate(0, 0.136, 0);
-
-  const somaCoreGeo = mergePartsWithUV([
+  // Base low-profile carrier (untagged base -1)
+  const somaCoreParts = [
     createChamferedPackage({
-      width: 1.08,
-      depth: 1.08,
+      width: 1.14,
+      depth: 1.14,
       height: 0.036,
       sides: 8,
       bevelSize: 0.01,
       bevelThickness: 0.008,
       ty: -0.04,
     }),
+  ];
+  const somaShellParts = [
     createChamferedPackage({
-      width: 0.54,
-      depth: 0.54,
-      height: 0.034,
-      cornerChamfer: 0.075,
-      pin1Chamfer: 0.032,
-      bevelSize: 0.008,
-      bevelThickness: 0.008,
-      ty: 0.016,
-      ry: Math.PI / 4,
-    }),
-    createPrecisionTorus(0.29, 0.012, 0, 0.056, 0),
-    createPrecisionTorus(0.19, 0.009, 0, 0.072, 0),
-    innerCrystal,
-  ]);
-
-  const outerCrystal = new OctahedronGeometry(0.215, 0);
-  outerCrystal.scale(1.2, 0.76, 1.2);
-  outerCrystal.translate(0, 0.14, 0);
-
-  const somaShellGeo = mergePartsWithUV([
-    createChamferedPackage({
-      width: 1.16,
-      depth: 1.16,
-      height: 0.068,
+      width: 1.2,
+      depth: 1.2,
+      height: 0.048,
       sides: 8,
-      bevelSize: 0.02,
-      bevelThickness: 0.016,
-      ty: -0.036,
+      bevelSize: 0.014,
+      bevelThickness: 0.012,
+      ty: -0.038,
     }),
-    createChamferedPackage({
-      width: 0.62,
-      depth: 0.62,
-      height: 0.078,
-      cornerChamfer: 0.09,
-      pin1Chamfer: 0.04,
-      bevelSize: 0.018,
-      bevelThickness: 0.016,
-      ty: 0.032,
-      ry: Math.PI / 4,
-    }),
-    outerCrystal,
-  ]);
-
-  // 2. Optics: 4 Cardinal Silicon-Photonics Couplers (Nested Core + Crystal Prism Housings)
-  const memCoreParts = [
-    createChamferedPackage({ width: 0.12, depth: 0.23, height: 0.056, tx: 0.44, ty: 0.028, tz: 0 }),
-    createChamferedPackage({ width: 0.12, depth: 0.23, height: 0.056, tx: -0.44, ty: 0.028, tz: 0 }),
-    createChamferedPackage({ width: 0.23, depth: 0.12, height: 0.056, tx: 0, ty: 0.028, tz: 0.44 }),
-    createChamferedPackage({ width: 0.23, depth: 0.12, height: 0.056, tx: 0, ty: 0.028, tz: -0.44 }),
   ];
 
-  for (const sign of [-1, 1] as const) {
-    for (const off of [-0.065, 0.065] as const) {
+  // Sub-Module 0: Center Crossbar Hub
+  const innerCrystal = new OctahedronGeometry(0.145, 0);
+  innerCrystal.scale(1.12, 0.56, 1.12);
+  innerCrystal.translate(0, 0.095, 0);
+  somaCoreParts.push(
+    tagSubPart(
+      createChamferedPackage({
+        width: 0.38,
+        depth: 0.38,
+        height: 0.034,
+        cornerChamfer: 0.06,
+        pin1Chamfer: 0.025,
+        bevelSize: 0.007,
+        bevelThickness: 0.007,
+        ty: 0.014,
+        ry: Math.PI / 4,
+      }),
+      0
+    ),
+    tagSubPart(createPrecisionTorus(0.24, 0.01, 0, 0.044, 0), 0),
+    tagSubPart(innerCrystal, 0)
+  );
+
+  const outerCrystal = new OctahedronGeometry(0.185, 0);
+  outerCrystal.scale(1.16, 0.6, 1.16);
+  outerCrystal.translate(0, 0.1, 0);
+  somaShellParts.push(
+    tagSubPart(
+      createChamferedPackage({
+        width: 0.44,
+        depth: 0.44,
+        height: 0.068,
+        cornerChamfer: 0.072,
+        pin1Chamfer: 0.032,
+        bevelSize: 0.014,
+        bevelThickness: 0.012,
+        ty: 0.026,
+        ry: Math.PI / 4,
+      }),
+      0
+    ),
+    tagSubPart(outerCrystal, 0)
+  );
+
+  // Sub-Modules 1..3: 3 Triad Photonic Mode Pods at 0° (-Z North), 120° (SE), 240° (SW)
+  const memCoreParts = [];
+  const memShellParts = [];
+  const bridges: CoplanarBridgeSpec[] = [];
+  const triadBanks: EdgeBusBankSpec[] = [
+    { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.56, landingR: 1.0, lanes: 4, subPartId: 0 },
+  ];
+  const subModuleCenters: [number, number, number][] = [[0, 0.04, 0]];
+
+  const triadAngles = [Math.PI, Math.PI / 3, -Math.PI / 3] as const;
+  for (let i = 0; i < triadAngles.length; i++) {
+    const subId = i + 1;
+    const a = triadAngles[i];
+    const rPod = 0.41;
+    const px = Math.sin(a) * rPod;
+    const pz = Math.cos(a) * rPod;
+    subModuleCenters.push([Number(px.toFixed(3)), 0.02, Number(pz.toFixed(3))]);
+
+    memCoreParts.push(
+      tagSubPart(
+        createChamferedPackage({
+          width: 0.22,
+          depth: 0.15,
+          height: 0.046,
+          cornerChamfer: 0.018,
+          bevelSize: 0.006,
+          bevelThickness: 0.006,
+          tx: px,
+          ty: 0.024,
+          tz: pz,
+          ry: a,
+        }),
+        subId
+      )
+    );
+    for (const lat of [-0.055, 0.055] as const) {
+      const lx = px + Math.cos(a) * lat + Math.sin(a) * 0.085;
+      const lz = pz - Math.sin(a) * lat + Math.cos(a) * 0.085;
       memCoreParts.push(
-        createCylindricalPart(0.021, 0.023, 0.08, 16, sign * 0.54, 0.03, off, 0, Math.PI / 2),
-        createCylindricalPart(0.021, 0.023, 0.08, 16, off, 0.03, sign * 0.54, Math.PI / 2, 0)
+        tagSubPart(
+          createCylindricalPart(0.018, 0.02, 0.075, 14, lx, 0.026, lz, Math.PI / 2),
+          subId
+        )
       );
     }
+
+    memShellParts.push(
+      tagSubPart(
+        createChamferedPackage({
+          width: 0.265,
+          depth: 0.19,
+          height: 0.072,
+          cornerChamfer: 0.024,
+          bevelSize: 0.012,
+          bevelThickness: 0.01,
+          tx: px,
+          ty: 0.028,
+          tz: pz,
+          ry: a,
+        }),
+        subId
+      )
+    );
+
+    bridges.push({
+      x: Math.sin(a) * 0.27,
+      z: Math.cos(a) * 0.27,
+      width: 0.052,
+      depth: 0.12,
+      y: 0.014,
+      ry: a,
+      subPartId: subId,
+    });
+
+    triadBanks.push({
+      angle: a,
+      traceStartR: 0.42,
+      couplerEdgeR: 0.56,
+      landingR: 1.0,
+      lanes: 4,
+      subPartId: subId,
+    });
   }
+
+  const somaCoreGeo = mergePartsWithUV(somaCoreParts);
+  const somaShellGeo = mergePartsWithUV(somaShellParts);
   const memoryCoreGeo = mergePartsWithUV(memCoreParts);
+  const memoryShellGeo = mergePartsWithUV(memShellParts);
 
-  const memoryShellGeo = mergePartsWithUV([
-    createChamferedPackage({
-      width: 0.165,
-      depth: 0.285,
-      height: 0.088,
-      bevelSize: 0.012,
-      bevelThickness: 0.012,
-      tx: 0.44,
-      ty: 0.03,
-      tz: 0,
-    }),
-    createChamferedPackage({
-      width: 0.165,
-      depth: 0.285,
-      height: 0.088,
-      bevelSize: 0.012,
-      bevelThickness: 0.012,
-      tx: -0.44,
-      ty: 0.03,
-      tz: 0,
-    }),
-    createChamferedPackage({
-      width: 0.285,
-      depth: 0.165,
-      height: 0.088,
-      bevelSize: 0.012,
-      bevelThickness: 0.012,
-      tx: 0,
-      ty: 0.03,
-      tz: 0.44,
-    }),
-    createChamferedPackage({
-      width: 0.285,
-      depth: 0.165,
-      height: 0.088,
-      bevelSize: 0.012,
-      bevelThickness: 0.012,
-      tx: 0,
-      ty: 0.03,
-      tz: -0.44,
-    }),
-  ]);
-
-  // 3. Cardinal N/S/E/W Edge Bus Manifolds + Coplanar Crossbar Bridges + Ventral Dock Collar
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
-    banks: [
-      { angle: 0, traceStartR: 0.36, couplerEdgeR: 0.57, landingR: 1.02, lanes: 4 },
-      { angle: Math.PI / 2, traceStartR: 0.36, couplerEdgeR: 0.57, landingR: 1.02, lanes: 4 },
-      { angle: Math.PI, traceStartR: 0.36, couplerEdgeR: 0.57, landingR: 1.02, lanes: 4 },
-      { angle: -Math.PI / 2, traceStartR: 0.36, couplerEdgeR: 0.57, landingR: 1.02, lanes: 4 },
-    ],
+    banks: triadBanks,
     baseY: -0.026,
     dropY: 0.085,
     landingRingSides: 8,
   });
 
-  const coplanarBridges = createCoplanarSiliconBridges([
-    { x: -0.27, z: 0, width: 0.17, depth: 0.048, y: 0.012 },
-    { x: 0.27, z: 0, width: 0.17, depth: 0.048, y: 0.012 },
-    { x: 0, z: -0.27, width: 0.048, depth: 0.17, y: 0.012 },
-    { x: 0, z: 0.27, width: 0.048, depth: 0.17, y: 0.012 },
-  ]);
-
   const dendriteBusGeo = mergePartsWithUV([
     busGeo,
-    ...coplanarBridges,
-    createVentralDockCollar({ substrateBottomY: -0.068 }),
+    ...createCoplanarSiliconBridges(bridges),
+    createVentralDockCollar({ substrateBottomY: -0.064 }),
   ]);
 
-  const smdMatrices = createSmdCapacitorRing(0.36, 0.36, -0.004, 5, 5, 2);
-  const bgaMatrices = createBgaBallPerimeter(0.46, 0.46, -0.078, 9, 9);
-  const haloPointsGeo = createLocalSynapticHalo(110, 0.52, 1.32, 101);
+  const smdMatrices = createSmdCapacitorRing(0.37, 0.37, -0.004, 5, 5, 2);
+  const bgaMatrices = createBgaBallPerimeter(0.46, 0.46, -0.074, 9, 9);
+  const haloPointsGeo = createLocalSynapticHalo(100, 0.52, 1.28, 101);
 
   return {
     textureFamily: "photonic-switch",
@@ -177,5 +204,6 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     smdMatrices,
     bgaMatrices,
     haloPointsGeo,
+    subModuleCenters,
   };
 }

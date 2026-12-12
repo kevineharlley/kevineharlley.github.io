@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { ExperienceCard } from "@/components/ui/ExperienceCard";
+import { isSubModuleActive } from "@/components/ui/HardwareCalloutOverlay";
 import { PageSection } from "@/components/ui/PageSection";
 import { Reveal } from "@/components/ui/Reveal";
 import {
@@ -18,6 +19,7 @@ import {
   ACCENT_PULSE_VAR,
   ACCENT_TEXT,
 } from "@/lib/accent";
+import { setHoveredSubModule, useBrainDiveUi } from "@/lib/brainDiveStore";
 
 const primaryExperiences = workExperiences.filter((entry) => entry.tier === "primary");
 const foundationExperiences = workExperiences.filter(
@@ -27,13 +29,23 @@ const foundationExperiences = workExperiences.filter(
 export function WorkExperience() {
   const [foundationOpen, setFoundationOpen] = useState(false);
   const foundationPanelId = useId();
+  const { activeSubModule, hoveredSubModule } = useBrainDiveUi();
 
   return (
     <PageSection {...SECTION_BY_ID.Experience}>
       <div className="relative z-10 space-y-8">
         {/* Upfront KPI telemetry strip */}
         <div
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"
+          data-sub-module="frontal:0"
+          data-sub-accent="secondary"
+          data-sub-active={
+            isSubModuleActive("frontal", 0, activeSubModule, hoveredSubModule) ? "true" : undefined
+          }
+          onMouseEnter={() =>
+            setHoveredSubModule({ regionId: "frontal", index: 0, source: "2d" })
+          }
+          onMouseLeave={() => setHoveredSubModule(null)}
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 rounded-xl p-1 -m-1"
           aria-label="Career impact key performance indicators"
         >
           {experienceKpis.map((kpi) => (
@@ -60,6 +72,7 @@ export function WorkExperience() {
           />
           <div className="flex flex-col gap-5">
             {primaryExperiences.map((entry, index) => {
+              const subIdx = index + 1;
               const { icon: Icon, ...cardProps } = entry;
               const iconNode = Icon ? (
                 <Icon
@@ -80,7 +93,21 @@ export function WorkExperience() {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <ExperienceCard {...cardProps} iconNode={iconNode} />
+                      <ExperienceCard
+                        {...cardProps}
+                        iconNode={iconNode}
+                        subModuleId={`frontal:${subIdx}`}
+                        isSubActive={isSubModuleActive(
+                          "frontal",
+                          subIdx,
+                          activeSubModule,
+                          hoveredSubModule
+                        )}
+                        onSubMouseEnter={() =>
+                          setHoveredSubModule({ regionId: "frontal", index: subIdx, source: "2d" })
+                        }
+                        onSubMouseLeave={() => setHoveredSubModule(null)}
+                      />
                     </div>
                   </div>
                 </Reveal>
@@ -93,6 +120,14 @@ export function WorkExperience() {
         {foundationExperiences.length > 0 && (
           <div
             data-ui-surface
+            data-sub-module="frontal:4"
+            data-sub-active={
+              isSubModuleActive("frontal", 4, activeSubModule, hoveredSubModule) ? "true" : undefined
+            }
+            onMouseEnter={() =>
+              setHoveredSubModule({ regionId: "frontal", index: 4, source: "2d" })
+            }
+            onMouseLeave={() => setHoveredSubModule(null)}
             className="pointer-events-auto chip-card rounded-xl p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">

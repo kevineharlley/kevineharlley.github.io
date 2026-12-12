@@ -283,6 +283,50 @@ body {
   box-shadow: 0 18px 44px rgba(15, 23, 42, 0.09);
 }
 
+/* ── Bidirectional 2D ↔ 3D sub-module active hairline highlight ─────────── */
+[data-sub-module] {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+[data-sub-accent="primary"] {
+  --sub-accent: var(--color-primary);
+}
+
+[data-sub-accent="secondary"] {
+  --sub-accent: var(--color-secondary);
+}
+
+[data-sub-accent="tertiary"] {
+  --sub-accent: var(--color-tertiary);
+}
+
+.chip-card[data-sub-active="true"] {
+  border-color: rgb(from var(--card-accent) r g b / 0.68);
+  box-shadow:
+    inset 0 1px 0 rgb(from var(--card-accent) r g b / 0.34),
+    inset 2px 0 0 rgb(from var(--card-accent) r g b / 0.52),
+    0 12px 32px rgba(0, 0, 0, 0.56);
+}
+
+[data-theme="light"] .chip-card[data-sub-active="true"] {
+  border-color: rgb(from var(--card-accent) r g b / 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 2px 0 0 rgb(from var(--card-accent) r g b / 0.45),
+    0 12px 28px rgba(15, 23, 42, 0.09);
+}
+
+[data-sub-module][data-sub-active="true"]:not(.chip-card) {
+  --sub-accent: var(--color-primary);
+  border-color: rgb(from var(--sub-accent) r g b / 0.55);
+  box-shadow: inset 2px 0 0 rgb(from var(--sub-accent) r g b / 0.58);
+}
+
+[data-theme="light"] [data-sub-module][data-sub-active="true"]:not(.chip-card) {
+  border-color: rgb(from var(--sub-accent) r g b / 0.55);
+  box-shadow: inset 2px 0 0 rgb(from var(--sub-accent) r g b / 0.5);
+}
+
 .neural-readability-scrim {
   background: radial-gradient(
     ellipse at 50% 50%,

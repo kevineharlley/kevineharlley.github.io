@@ -1,16 +1,32 @@
+"use client";
+
 import Image from "next/image";
+import { isSubModuleActive } from "@/components/ui/HardwareCalloutOverlay";
 import { PageSection } from "@/components/ui/PageSection";
 import { SocialLinks } from "@/components/ui/SocialLinks";
 import { aboutContent, SECTION_BY_ID } from "@/data/profile";
 import { ACCENT_TEXT } from "@/lib/accent";
+import { setHoveredSubModule, useBrainDiveUi } from "@/lib/brainDiveStore";
 
 export function About() {
+  const { activeSubModule, hoveredSubModule } = useBrainDiveUi();
+
   return (
     <PageSection {...SECTION_BY_ID.About}>
       <div className="relative space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-center md:items-start">
           <div
             data-ui-surface
+            data-sub-module="thalamus:0"
+            data-sub-active={
+              isSubModuleActive("thalamus", 0, activeSubModule, hoveredSubModule)
+                ? "true"
+                : undefined
+            }
+            onMouseEnter={() =>
+              setHoveredSubModule({ regionId: "thalamus", index: 0, source: "2d" })
+            }
+            onMouseLeave={() => setHoveredSubModule(null)}
             className="pointer-events-auto md:col-span-7 chip-card rounded-xl p-5 sm:p-6 space-y-3.5 text-sm sm:text-base"
           >
             <p className="text-fg-strong leading-relaxed">
@@ -77,27 +93,43 @@ export function About() {
         {aboutContent.operatingModes.length > 0 && (
           <div
             data-ui-surface
-            className="pointer-events-auto chip-card rounded-xl divide-y divide-border-subtle"
+            className="pointer-events-auto chip-card rounded-xl divide-y divide-border-subtle overflow-hidden"
             aria-label="Core architectural operating modes"
           >
-            {aboutContent.operatingModes.map((mode) => (
-              <div
-                key={mode.id}
-                className="px-5 py-4 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-5"
-              >
-                <div className="sm:w-56 shrink-0 flex items-baseline gap-2.5">
-                  <span
-                    className={`font-mono text-[11px] tracking-[0.14em] uppercase ${ACCENT_TEXT[mode.accent]}`}
-                  >
-                    {mode.code}
-                  </span>
-                  <h3 className="text-sm font-semibold text-fg-strong leading-snug">
-                    {mode.title}
-                  </h3>
+            {aboutContent.operatingModes.map((mode, idx) => {
+              const subIdx = idx + 1;
+              const active = isSubModuleActive(
+                "thalamus",
+                subIdx,
+                activeSubModule,
+                hoveredSubModule
+              );
+              return (
+                <div
+                  key={mode.id}
+                  data-sub-module={`thalamus:${subIdx}`}
+                  data-sub-accent={mode.accent}
+                  data-sub-active={active ? "true" : undefined}
+                  onMouseEnter={() =>
+                    setHoveredSubModule({ regionId: "thalamus", index: subIdx, source: "2d" })
+                  }
+                  onMouseLeave={() => setHoveredSubModule(null)}
+                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-5"
+                >
+                  <div className="sm:w-56 shrink-0 flex items-baseline gap-2.5">
+                    <span
+                      className={`font-mono text-[11px] tracking-[0.14em] uppercase ${ACCENT_TEXT[mode.accent]}`}
+                    >
+                      {mode.code}
+                    </span>
+                    <h3 className="text-sm font-semibold text-fg-strong leading-snug">
+                      {mode.title}
+                    </h3>
+                  </div>
+                  <p className="text-sm text-fg leading-relaxed">{mode.summary}</p>
                 </div>
-                <p className="text-sm text-fg leading-relaxed">{mode.summary}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

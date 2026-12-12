@@ -23,18 +23,20 @@ const ACCENT_HOVER_TEXT: Record<Accent, string> = {
   quinary: "group-hover:text-quinary-fg",
 };
 
-export function SkillChip({
-  icon: Icon,
-  name,
-  accent = "primary",
-  brandTone,
-}: {
+export interface SkillChipProps {
   icon: IconType;
   name: string;
   applicationBadge?: TechApplicationBadge;
   accent?: Accent;
   brandTone?: BrandTone;
-}) {
+}
+
+export function SkillChip({
+  icon: Icon,
+  name,
+  accent = "primary",
+  brandTone,
+}: SkillChipProps) {
   const iconHoverClass = brandTone
     ? BRAND_TONE_HOVER_TEXT[brandTone]
     : ACCENT_HOVER_TEXT[accent];
@@ -54,5 +56,31 @@ export function SkillChip({
         {name}
       </span>
     </div>
+  );
+}
+
+export function SkillPill({
+  icon: Icon,
+  name,
+  accent = "primary",
+  brandTone,
+}: SkillChipProps) {
+  const iconHoverClass = brandTone
+    ? BRAND_TONE_HOVER_TEXT[brandTone]
+    : ACCENT_HOVER_TEXT[accent];
+
+  return (
+    <span
+      data-ui-surface
+      className="pointer-events-auto group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border-subtle bg-surface/70 backdrop-blur-sm text-xs font-medium text-fg-strong transition-colors duration-150 hover:border-fg-muted/50"
+    >
+      {Icon && (
+        <Icon
+          aria-hidden="true"
+          className={`text-xs shrink-0 text-fg-muted transition-colors duration-200 ${iconHoverClass}`}
+        />
+      )}
+      <span>{name}</span>
+    </span>
   );
 }

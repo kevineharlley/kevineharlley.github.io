@@ -25,7 +25,7 @@ export const competencyPillars: readonly CompetencyPillar[] = [
     ],
     proofLinks: [
       { label: "Inspect Häfele CTO", targetRegionId: "frontal" },
-      { label: "View RFC-01 Blueprint", targetRegionId: "occipital" },
+      { label: "View Häfele Case Study", targetRegionId: "occipital" },
     ],
   },
   {
@@ -69,12 +69,12 @@ export const competencyPillars: readonly CompetencyPillar[] = [
       "Audio Production & DSP (Ableton Live, Max for Live)",
     ],
     architecturalEvidence: [
-      "Architected this Brain-Silicon 3D spatial engine with an 8-stop optical axon spline, custom GLSL shaders, and bidirectional 2D/3D telemetry.",
+      "Architected this Brain-Silicon 3D spatial engine with a 6-chapter optical axon spline, custom GLSL shaders, and bidirectional 2D/3D telemetry.",
       "Served as technical broadcast lead for Washington University live campus events, maintaining zero-downtime audio, video, and projection routing.",
       "Applied Autodesk Inventor, Fusion 360, and Final Cut Pro across engineering prototypes and university digital communications.",
     ],
     proofLinks: [
-      { label: "Explore 3D RFCs", targetRegionId: "occipital" },
+      { label: "Explore 3D Systems", targetRegionId: "occipital" },
       { label: "View Broadcast Ops", targetRegionId: "frontal" },
     ],
   },
@@ -100,7 +100,7 @@ export const competencyPillars: readonly CompetencyPillar[] = [
     ],
     proofLinks: [
       { label: "Inspect Deloitte Delivery", targetRegionId: "frontal" },
-      { label: "View RFC-02 ERP", targetRegionId: "occipital" },
+      { label: "View Deloitte Case Study", targetRegionId: "occipital" },
     ],
   },
   {

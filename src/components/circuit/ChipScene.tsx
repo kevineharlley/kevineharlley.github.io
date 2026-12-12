@@ -22,9 +22,12 @@ import {
   type ReactNode,
 } from "react";
 import { Vector3 } from "three";
+import { BRAIN_REGIONS } from "@/data/profile";
 import {
   getTransientDiveState,
   subscribeTransientDive,
+  useBrainDiveUi,
+  type HoveredSubModulePayload,
 } from "@/lib/brainDiveStore";
 import { useFrameGovernor, useReducedMotion } from "@/lib/themeMotionStore";
 import { BrainSiliconStack } from "./BrainSiliconStack";
@@ -74,10 +77,52 @@ class WebGLErrorBoundary extends Component<
 
 const DESIRED_CAM = new Vector3();
 const DESIRED_TARGET = new Vector3();
+const TARGET_SUB_OFFSET = new Vector3();
 const VIEW_FWD = new Vector3();
 const VIEW_RIGHT = new Vector3();
 const VIEW_UP = new Vector3();
 const WORLD_UP = new Vector3(0, 1, 0);
+
+function resolveTargetSubFocusOffset(
+  continuousStop: number,
+  readingBlend: number,
+  scrollSubModuleFloat: number,
+  hoveredSub: HoveredSubModulePayload | null,
+  out: Vector3
+): void {
+  out.set(0, 0, 0);
+  if (BRAIN_REGIONS.length === 0) return;
+
+  const regionIdx = Math.max(
+    0,
+    Math.min(BRAIN_REGIONS.length - 1, Math.round(continuousStop) - 1)
+  );
+  const region = BRAIN_REGIONS[regionIdx];
+  if (!region || region.subModules.length === 0) return;
+
+  if (hoveredSub && hoveredSub.regionId === region.id) {
+    const sub = region.subModules[hoveredSub.index];
+    if (sub) {
+      out.set(sub.focusOffset[0], sub.focusOffset[1], sub.focusOffset[2]);
+    }
+    return;
+  }
+
+  if (readingBlend > 0.05) {
+    const maxIdx = region.subModules.length - 1;
+    const clamped = Math.max(0, Math.min(maxIdx, scrollSubModuleFloat));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(maxIdx, i0 + 1);
+    const frac = clamped - i0;
+    const o0 = region.subModules[i0].focusOffset;
+    const o1 = region.subModules[i1].focusOffset;
+    out.set(
+      o0[0] + (o1[0] - o0[0]) * frac,
+      o0[1] + (o1[1] - o0[1]) * frac,
+      o0[2] + (o1[2] - o0[2]) * frac
+    );
+  }
+}
 
 function NeuralSplineCameraRig({
   reducedMotion,
@@ -99,8 +144,17 @@ function NeuralSplineCameraRig({
 
   const currentCamRef = useRef(new Vector3(0, 11.4, 8.0));
   const currentTargetRef = useRef(new Vector3(0, -0.15, 0.22));
+  const subOffsetRef = useRef(new Vector3());
   const pointerRef = useRef({ x: 0, y: 0, active: false });
   const initializedRef = useRef(false);
+
+  const { hoveredSubModule } = useBrainDiveUi();
+  const hoveredSubRef = useRef<HoveredSubModulePayload | null>(hoveredSubModule);
+
+  useEffect(() => {
+    hoveredSubRef.current = hoveredSubModule;
+    invalidate();
+  }, [hoveredSubModule, invalidate]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -118,6 +172,16 @@ function NeuralSplineCameraRig({
     const applyImmediate = () => {
       const dive = getTransientDiveState();
       const aspect = size.width / Math.max(1, size.height);
+      resolveTargetSubFocusOffset(
+        dive.continuousStop,
+        dive.readingBlend,
+        dive.scrollSubModuleFloat,
+        hoveredSubRef.current,
+        TARGET_SUB_OFFSET
+      );
+      if (reducedMotion) {
+        subOffsetRef.current.copy(TARGET_SUB_OFFSET);
+      }
       sampleCameraPoseAtStop(
         dive.continuousStop,
         dive.readingBlend,
@@ -125,7 +189,12 @@ function NeuralSplineCameraRig({
         isMobile,
         curves,
         DESIRED_CAM,
-        DESIRED_TARGET
+        DESIRED_TARGET,
+        [
+          subOffsetRef.current.x,
+          subOffsetRef.current.y,
+          subOffsetRef.current.z,
+        ]
       );
       if (!initializedRef.current || reducedMotion) {
         initializedRef.current = true;
@@ -158,6 +227,19 @@ function NeuralSplineCameraRig({
     const dive = getTransientDiveState();
     const aspect = size.width / Math.max(1, size.height);
 
+    resolveTargetSubFocusOffset(
+      dive.continuousStop,
+      dive.readingBlend,
+      dive.scrollSubModuleFloat,
+      hoveredSubRef.current,
+      TARGET_SUB_OFFSET
+    );
+    if (reducedMotion) {
+      subOffsetRef.current.copy(TARGET_SUB_OFFSET);
+    } else {
+      damp3(subOffsetRef.current, TARGET_SUB_OFFSET, 0.24, delta);
+    }
+
     sampleCameraPoseAtStop(
       dive.continuousStop,
       dive.readingBlend,
@@ -165,7 +247,12 @@ function NeuralSplineCameraRig({
       isMobile,
       curves,
       DESIRED_CAM,
-      DESIRED_TARGET
+      DESIRED_TARGET,
+      [
+        subOffsetRef.current.x,
+        subOffsetRef.current.y,
+        subOffsetRef.current.z,
+      ]
     );
 
     // Subtle interior pointer-parallax camera shift when viewing sub-cortical neurons

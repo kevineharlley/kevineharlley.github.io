@@ -1,4 +1,4 @@
-// Stop 04 (Skills): 4x4 Systolic Tensor NPU + Skived 2nm GAAFET Fins + 224G SerDes
+// Stop 04 (Skills): 5-Domain NPU Hub + E/W GAAFET Fins + N/S 224G SerDes (5 Sub-Modules)
 
 import {
   createBgaBallPerimeter,
@@ -10,120 +10,156 @@ import {
   createSmdCapacitorRing,
   createVentralDockCollar,
   mergePartsWithUV,
+  tagSubPart,
   type BuiltStopNeuronData,
   type CoplanarBridgeSpec,
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // 1. Nested Jewel Soma: Inset 4x4 Systolic MAC Matrix inside Beveled Crystal Tensor Dome
+  // Base low-profile NPU carrier & logic plate (untagged -1)
   const somaCoreParts = [
     createChamferedPackage({
-      width: 1.1,
-      depth: 0.94,
+      width: 1.16,
+      depth: 1.0,
       height: 0.036,
-      cornerChamfer: 0.08,
+      cornerChamfer: 0.085,
       pin1Chamfer: 0.045,
       bevelSize: 0.01,
       bevelThickness: 0.008,
       ty: -0.042,
     }),
     createChamferedPackage({
-      width: 0.6,
-      depth: 0.58,
-      height: 0.026,
+      width: 0.72,
+      depth: 0.7,
+      height: 0.02,
       cornerChamfer: 0.035,
-      bevelSize: 0.006,
-      bevelThickness: 0.006,
-      ty: 0.0,
+      bevelSize: 0.005,
+      bevelThickness: 0.005,
+      ty: -0.006,
+    }),
+  ];
+  const somaShellParts = [
+    createChamferedPackage({
+      width: 1.22,
+      depth: 1.06,
+      height: 0.052,
+      cornerChamfer: 0.09,
+      pin1Chamfer: 0.05,
+      bevelSize: 0.016,
+      bevelThickness: 0.014,
+      ty: -0.04,
     }),
   ];
 
-  for (let ix = 0; ix < 4; ix++) {
-    for (let iz = 0; iz < 4; iz++) {
-      somaCoreParts.push(
+  // 5 Distinct Domain NPU Pods: 0 (NW), 1 (NE), 2 (Center), 3 (SW), 4 (SE)
+  const pods: readonly {
+    id: number;
+    x: number;
+    z: number;
+    coreW: number;
+    shellW: number;
+    coreH: number;
+    shellH: number;
+  }[] = [
+    { id: 0, x: -0.24, z: -0.21, coreW: 0.19, shellW: 0.24, coreH: 0.044, shellH: 0.068 },
+    { id: 1, x: 0.24, z: -0.21, coreW: 0.19, shellW: 0.24, coreH: 0.044, shellH: 0.068 },
+    { id: 2, x: 0, z: 0, coreW: 0.22, shellW: 0.27, coreH: 0.064, shellH: 0.09 },
+    { id: 3, x: -0.24, z: 0.21, coreW: 0.19, shellW: 0.24, coreH: 0.044, shellH: 0.068 },
+    { id: 4, x: 0.24, z: 0.21, coreW: 0.19, shellW: 0.24, coreH: 0.044, shellH: 0.068 },
+  ];
+
+  const subModuleCenters: [number, number, number][] = [];
+  for (const pod of pods) {
+    subModuleCenters.push([pod.x, pod.id === 2 ? 0.05 : 0.03, pod.z]);
+    somaCoreParts.push(
+      tagSubPart(
         createChamferedPackage({
-          width: 0.082,
-          depth: 0.082,
-          height: 0.044,
-          cornerChamfer: 0.012,
-          bevelSize: 0.005,
-          bevelThickness: 0.005,
-          tx: -0.225 + ix * 0.15,
-          ty: 0.042,
-          tz: -0.225 + iz * 0.15,
-        })
-      );
-    }
+          width: pod.coreW,
+          depth: pod.coreW,
+          height: pod.coreH,
+          cornerChamfer: 0.02,
+          pin1Chamfer: 0.012,
+          bevelSize: 0.006,
+          bevelThickness: 0.006,
+          tx: pod.x,
+          ty: pod.coreH * 0.5 - 0.002,
+          tz: pod.z,
+        }),
+        pod.id
+      )
+    );
+    somaShellParts.push(
+      tagSubPart(
+        createChamferedPackage({
+          width: pod.shellW,
+          depth: pod.shellW,
+          height: pod.shellH,
+          cornerChamfer: 0.026,
+          pin1Chamfer: 0.016,
+          bevelSize: 0.012,
+          bevelThickness: 0.011,
+          tx: pod.x,
+          ty: pod.shellH * 0.5,
+          tz: pod.z,
+        }),
+        pod.id
+      )
+    );
   }
+
   const somaCoreGeo = mergePartsWithUV(somaCoreParts);
+  const somaShellGeo = mergePartsWithUV(somaShellParts);
 
-  const somaShellGeo = mergePartsWithUV([
-    createChamferedPackage({
-      width: 1.18,
-      depth: 1.02,
-      height: 0.064,
-      cornerChamfer: 0.09,
-      pin1Chamfer: 0.05,
-      bevelSize: 0.018,
-      bevelThickness: 0.016,
-      ty: -0.04,
-    }),
-    createChamferedPackage({
-      width: 0.7,
-      depth: 0.68,
-      height: 0.096,
-      cornerChamfer: 0.055,
-      bevelSize: 0.018,
-      bevelThickness: 0.016,
-      ty: 0.034,
-    }),
-  ]);
-
-  // 2. Exposed Anodized Skived GAAFET Fin Combs (E/W banks — no outer glass cap)
+  // Exposed Anodized Skived GAAFET Fin Combs (E/W banks, untagged base -1)
   const memoryCoreGeo = mergePartsWithUV([
     ...createSkivedFinArray({
-      width: 0.14,
-      height: 0.135,
-      depth: 0.62,
+      width: 0.13,
+      height: 0.115,
+      depth: 0.6,
       finCount: 12,
-      tx: -0.45,
-      ty: 0.05,
+      tx: -0.47,
+      ty: 0.042,
       tz: 0,
     }),
     ...createSkivedFinArray({
-      width: 0.14,
-      height: 0.135,
-      depth: 0.62,
+      width: 0.13,
+      height: 0.115,
+      depth: 0.6,
       finCount: 12,
-      tx: 0.45,
-      ty: 0.05,
+      tx: 0.47,
+      ty: 0.042,
       tz: 0,
     }),
   ]);
 
-  // 3. North/South Shoreline Dual-Bank Manifolds (clearing E/W skived fins) + 10 Coplanar SerDes Lanes
+  // N/S 224G SerDes Shoreline Manifolds tagged to NW (0), NE (1), Center (2), SW (3), SE (4)
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
     banks: [
-      { angle: -0.26, traceStartR: 0.34, couplerEdgeR: 0.51, landingR: 1.0, lanes: 4 },
-      { angle: 0.26, traceStartR: 0.34, couplerEdgeR: 0.51, landingR: 1.0, lanes: 4 },
-      { angle: Math.PI - 0.26, traceStartR: 0.34, couplerEdgeR: 0.51, landingR: 1.0, lanes: 4 },
-      { angle: Math.PI + 0.26, traceStartR: 0.34, couplerEdgeR: 0.51, landingR: 1.0, lanes: 4 },
+      { angle: Math.PI + 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 0 },
+      { angle: Math.PI - 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 1 },
+      { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 2 },
+      { angle: -0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 3 },
+      { angle: 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 4 },
     ],
     baseY: -0.028,
     dropY: 0.085,
     landingRingSides: 4,
-    landingWidth: 1.82,
+    landingWidth: 1.84,
     landingDepth: 2.08,
   });
 
-  const serdesBridges: CoplanarBridgeSpec[] = [];
-  for (let lane = -2; lane <= 2; lane++) {
-    const zOff = lane * 0.11;
-    serdesBridges.push(
-      { x: -0.345, z: zOff, width: 0.085, depth: 0.024, y: 0.016 },
-      { x: 0.345, z: zOff, width: 0.085, depth: 0.024, y: 0.016 }
-    );
-  }
+  const serdesBridges: CoplanarBridgeSpec[] = [
+    { x: -0.14, z: -0.12, width: 0.055, depth: 0.09, y: 0.016, ry: Math.PI / 4, subPartId: 0 },
+    { x: 0.14, z: -0.12, width: 0.055, depth: 0.09, y: 0.016, ry: -Math.PI / 4, subPartId: 1 },
+    { x: -0.14, z: 0.12, width: 0.055, depth: 0.09, y: 0.016, ry: -Math.PI / 4, subPartId: 3 },
+    { x: 0.14, z: 0.12, width: 0.055, depth: 0.09, y: 0.016, ry: Math.PI / 4, subPartId: 4 },
+    { x: -0.36, z: -0.16, width: 0.075, depth: 0.024, y: 0.016, subPartId: 0 },
+    { x: 0.36, z: -0.16, width: 0.075, depth: 0.024, y: 0.016, subPartId: 1 },
+    { x: -0.36, z: 0, width: 0.085, depth: 0.028, y: 0.016, subPartId: 2 },
+    { x: 0.36, z: 0, width: 0.085, depth: 0.028, y: 0.016, subPartId: 2 },
+    { x: -0.36, z: 0.16, width: 0.075, depth: 0.024, y: 0.016, subPartId: 3 },
+    { x: 0.36, z: 0.16, width: 0.075, depth: 0.024, y: 0.016, subPartId: 4 },
+  ];
 
   const dendriteBusGeo = mergePartsWithUV([
     busGeo,
@@ -131,9 +167,9 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     createVentralDockCollar({ substrateBottomY: -0.068 }),
   ]);
 
-  const smdMatrices = createSmdCapacitorRing(0.39, 0.42, -0.006, 8, 5, 2);
-  const bgaMatrices = createBgaBallPerimeter(0.52, 0.44, -0.076, 11, 9);
-  const haloPointsGeo = createLocalSynapticHalo(115, 0.52, 1.32, 404);
+  const smdMatrices = createSmdCapacitorRing(0.4, 0.43, -0.006, 8, 5, 2);
+  const bgaMatrices = createBgaBallPerimeter(0.52, 0.44, -0.074, 11, 9);
+  const haloPointsGeo = createLocalSynapticHalo(110, 0.54, 1.32, 404);
 
   return {
     textureFamily: "npu-signal",
@@ -146,5 +182,6 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     smdMatrices,
     bgaMatrices,
     haloPointsGeo,
+    subModuleCenters,
   };
 }

@@ -1,10 +1,11 @@
-// Stop 08 (Contact): 1.6T OSFP-XD Coherent Optical Transceiver + Laminar Spinal Uplink
+// Stop 08 (Contact): 1.6T OSFP-XD Coherent Transceiver + E/W Wings + +Z Uplink (3 Sub-Modules)
 
 import { CatmullRomCurve3, CylinderGeometry, Quaternion, Vector3 } from "three";
 import {
   buildTaperedTube,
   createBgaBallPerimeter,
   createChamferedPackage,
+  createCoplanarSiliconBridges,
   createCylindricalPart,
   createEdgeBusManifold,
   createLocalSynapticHalo,
@@ -14,6 +15,7 @@ import {
   mergePartsWithUV,
   remapUvBand,
   setConstantUv,
+  tagSubPart,
   type BuiltStopNeuronData,
 } from "./neuronParts";
 
@@ -21,11 +23,11 @@ const AXIS_UP = new Vector3(0, 1, 0);
 const ORIENT_QUAT = new Quaternion();
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // 1. Nested Jewel Soma: Inset Coherent DSP Core + Heatsink Crown inside Crystal OSFP-XD Shroud
-  const somaCoreGeo = mergePartsWithUV([
+  // Base low-profile substrate (untagged -1)
+  const somaCoreParts = [
     createChamferedPackage({
-      width: 0.8,
-      depth: 0.64,
+      width: 0.92,
+      depth: 0.68,
       height: 0.036,
       cornerChamfer: 0.055,
       pin1Chamfer: 0.028,
@@ -33,68 +35,115 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       bevelThickness: 0.008,
       ty: -0.04,
     }),
+  ];
+  const somaShellParts = [
     createChamferedPackage({
-      width: 0.64,
-      depth: 0.48,
-      height: 0.124,
-      cornerChamfer: 0.034,
-      bevelSize: 0.008,
-      bevelThickness: 0.008,
-      ty: 0.054,
-    }),
-    ...createSkivedFinArray({
-      width: 0.62,
-      height: 0.065,
-      depth: 0.46,
-      finCount: 12,
-      ty: 0.168,
-    }),
-  ]);
-
-  const somaShellGeo = mergePartsWithUV([
-    createChamferedPackage({
-      width: 0.88,
-      depth: 0.72,
-      height: 0.064,
+      width: 0.98,
+      depth: 0.74,
+      height: 0.052,
       cornerChamfer: 0.06,
       pin1Chamfer: 0.03,
-      bevelSize: 0.016,
-      bevelThickness: 0.014,
+      bevelSize: 0.015,
+      bevelThickness: 0.013,
       ty: -0.038,
     }),
-    createChamferedPackage({
-      width: 0.74,
-      depth: 0.58,
-      height: 0.165,
-      cornerChamfer: 0.045,
-      bevelSize: 0.018,
-      bevelThickness: 0.016,
-      ty: 0.06,
-    }),
-  ]);
+  ];
 
-  // 2. Optics: 8 Recessed Collimated DWDM Laser Barrels (Core Diodes + Crystal Lens Sleeves)
+  // Sub-Module 0: Center Coherent DSP Transceiver Core + Heatsink Crown
+  somaCoreParts.push(
+    tagSubPart(
+      createChamferedPackage({
+        width: 0.44,
+        depth: 0.44,
+        height: 0.096,
+        cornerChamfer: 0.032,
+        bevelSize: 0.008,
+        bevelThickness: 0.008,
+        ty: 0.042,
+      }),
+      0
+    ),
+    ...createSkivedFinArray({
+      width: 0.42,
+      height: 0.055,
+      depth: 0.4,
+      finCount: 10,
+      ty: 0.132,
+    }).map((fin) => tagSubPart(fin, 0))
+  );
+  somaShellParts.push(
+    tagSubPart(
+      createChamferedPackage({
+        width: 0.52,
+        depth: 0.52,
+        height: 0.128,
+        cornerChamfer: 0.04,
+        bevelSize: 0.016,
+        bevelThickness: 0.014,
+        ty: 0.046,
+      }),
+      0
+    )
+  );
+
+  // Sub-Module 1: E/W Host Profile SerDes Wings
+  for (const sx of [-0.34, 0.34] as const) {
+    somaCoreParts.push(
+      tagSubPart(
+        createChamferedPackage({
+          width: 0.14,
+          depth: 0.36,
+          height: 0.056,
+          cornerChamfer: 0.016,
+          bevelSize: 0.006,
+          bevelThickness: 0.006,
+          tx: sx,
+          ty: 0.024,
+        }),
+        1
+      )
+    );
+    somaShellParts.push(
+      tagSubPart(
+        createChamferedPackage({
+          width: 0.18,
+          depth: 0.4,
+          height: 0.082,
+          cornerChamfer: 0.022,
+          bevelSize: 0.012,
+          bevelThickness: 0.01,
+          tx: sx,
+          ty: 0.028,
+        }),
+        1
+      )
+    );
+  }
+
+  const somaCoreGeo = mergePartsWithUV(somaCoreParts);
+  const somaShellGeo = mergePartsWithUV(somaShellParts);
+
+  // Sub-Module 2: +Z 8 Collimated DWDM Laser Lens Barrels + 5-Ribbon Optical Uplink
   const coreOptics = [];
   const shellOptics = [];
   for (let i = 0; i < 4; i++) {
-    const px = -0.21 + i * 0.14;
+    const px = -0.18 + i * 0.12;
     coreOptics.push(
-      createCylindricalPart(0.02, 0.024, 0.19, 16, px, 0.075, 0.34, Math.PI / 2),
-      createCylindricalPart(0.02, 0.024, 0.19, 16, px, 0.005, 0.34, Math.PI / 2)
+      tagSubPart(createCylindricalPart(0.02, 0.024, 0.19, 16, px, 0.068, 0.34, Math.PI / 2), 2),
+      tagSubPart(createCylindricalPart(0.02, 0.024, 0.19, 16, px, 0.005, 0.34, Math.PI / 2), 2)
     );
     shellOptics.push(
-      createCylindricalPart(0.034, 0.04, 0.22, 20, px, 0.075, 0.34, Math.PI / 2),
-      createCylindricalPart(0.034, 0.04, 0.22, 20, px, 0.005, 0.34, Math.PI / 2)
+      tagSubPart(createCylindricalPart(0.032, 0.038, 0.22, 20, px, 0.068, 0.34, Math.PI / 2), 2),
+      tagSubPart(createCylindricalPart(0.032, 0.038, 0.22, 20, px, 0.005, 0.34, Math.PI / 2), 2)
     );
   }
   const memoryCoreGeo = mergePartsWithUV(coreOptics);
   const memoryShellGeo = mergePartsWithUV(shellOptics);
 
-  // 3. E/W Electrical Host Manifolds + Deterministic 5-Strand Laminar +Z Spinal Uplink
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
     banks: [
-      { angle: -Math.PI / 2, traceStartR: 0.28, couplerEdgeR: 0.44, landingR: 0.88, lanes: 4 },
-      { angle: Math.PI / 2, traceStartR: 0.28, couplerEdgeR: 0.44, landingR: 0.88, lanes: 4 },
+      { angle: -Math.PI / 2, traceStartR: 0.34, couplerEdgeR: 0.49, landingR: 0.92, lanes: 4, subPartId: 1 },
+      { angle: Math.PI / 2, traceStartR: 0.34, couplerEdgeR: 0.49, landingR: 0.92, lanes: 4, subPartId: 1 },
     ],
     baseY: -0.026,
     dropY: 0.08,
@@ -103,27 +152,33 @@ export function buildStopNeuron(): BuiltStopNeuronData {
 
   const busParts = [
     busGeo,
-    createVentralDockCollar({ substrateBottomY: -0.068 }),
-    remapUvBand(
-      createChamferedPackage({
-        width: 0.28,
-        depth: 0.056,
-        height: 0.028,
-        cornerChamfer: 0.008,
-        bevelSize: 0.003,
-        bevelThickness: 0.003,
-        tx: 0,
-        ty: -0.022,
-        tz: 0.38,
-      }),
-      0.35,
-      0.46,
-      true
+    ...createCoplanarSiliconBridges([
+      { x: -0.24, z: 0, width: 0.075, depth: 0.14, y: 0.016, subPartId: 1 },
+      { x: 0.24, z: 0, width: 0.075, depth: 0.14, y: 0.016, subPartId: 1 },
+    ]),
+    createVentralDockCollar({ substrateBottomY: -0.066 }),
+    tagSubPart(
+      remapUvBand(
+        createChamferedPackage({
+          width: 0.28,
+          depth: 0.056,
+          height: 0.028,
+          cornerChamfer: 0.008,
+          bevelSize: 0.003,
+          bevelThickness: 0.003,
+          tx: 0,
+          ty: -0.022,
+          tz: 0.38,
+        }),
+        0.35,
+        0.46,
+        true
+      ),
+      2
     ),
   ];
   const ribbonParts = [ribbonGeo];
 
-  // 5 equidistant parallel laminar ribbons exiting +Z ferrule down to spinal termination
   for (let s = 0; s < 5; s++) {
     const lx = (s - 2) * 0.042;
     const curve = new CatmullRomCurve3(
@@ -138,10 +193,16 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       0.5
     );
     busParts.push(
-      buildTaperedTube(curve, 26, 6, 0.0032, 0.0022, 0.0, 1.0, 0.58, 0.96)
+      tagSubPart(
+        buildTaperedTube(curve, 26, 6, 0.0032, 0.0022, 0.0, 1.0, 0.58, 0.96),
+        2
+      )
     );
     ribbonParts.push(
-      buildTaperedTube(curve, 26, 10, 0.0085, 0.0052, 0.0, 1.0, 0.58, 0.96)
+      tagSubPart(
+        buildTaperedTube(curve, 26, 10, 0.0085, 0.0052, 0.0, 1.0, 0.58, 0.96),
+        2
+      )
     );
 
     const midPos = curve.getPointAt(0.5);
@@ -150,15 +211,15 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     const collar = new CylinderGeometry(0.009, 0.009, 0.016, 10);
     collar.applyQuaternion(ORIENT_QUAT);
     collar.translate(midPos.x, midPos.y, midPos.z);
-    busParts.push(setConstantUv(collar, 0.5, 0.41));
+    busParts.push(tagSubPart(setConstantUv(collar, 0.5, 0.41), 2));
   }
 
   const dendriteBusGeo = mergePartsWithUV(busParts);
   const dendriteRibbonGeo = mergePartsWithUV(ribbonParts);
 
-  const smdMatrices = createSmdCapacitorRing(0.4, 0.33, -0.006, 7, 5, 2);
-  const bgaMatrices = createBgaBallPerimeter(0.38, 0.3, -0.074, 8, 7);
-  const haloPointsGeo = createLocalSynapticHalo(110, 0.48, 1.25, 808);
+  const smdMatrices = createSmdCapacitorRing(0.45, 0.34, -0.006, 7, 5, 2);
+  const bgaMatrices = createBgaBallPerimeter(0.42, 0.31, -0.072, 8, 7);
+  const haloPointsGeo = createLocalSynapticHalo(100, 0.48, 1.25, 808);
 
   return {
     textureFamily: "photonic-switch",
@@ -171,5 +232,10 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     smdMatrices,
     bgaMatrices,
     haloPointsGeo,
+    subModuleCenters: [
+      [0, 0.04, 0],
+      [0.34, 0.02, 0],
+      [0, 0.02, 0.38],
+    ],
   };
 }

@@ -36,10 +36,12 @@ import type {
 } from "@/data/types";
 import {
   getTransientDiveState,
+  navigateToSubModule,
   setHoveredHardwareCallout,
   subscribeTransientDive,
   triggerHardwarePulseBurst,
   useBrainDiveUi,
+  type HoveredSubModulePayload,
   type InspectedSchematicPart,
   type PulseBurstPayload,
 } from "@/lib/brainDiveStore";
@@ -137,6 +139,7 @@ const TMP_TANGENT = new Vector3();
 const TMP_QUAT = new Quaternion();
 const TMP_SCALE = new Vector3(1, 1, 1);
 const TMP_MAT = new Matrix4();
+const TMP_LOCAL_HIT = new Vector3();
 const AXIS_Y = new Vector3(0, 1, 0);
 
 // ── Lazily Streamed Per-Stop High-Craft Hardware-Neuron Component ──────────
@@ -150,6 +153,8 @@ interface StopNeuronAssemblyProps {
   previewRegionRef: React.RefObject<BrainRegionId | null>;
   revealRef: React.RefObject<number>;
   inspectedPart: InspectedSchematicPart | null;
+  hoveredSubModule: HoveredSubModulePayload | null;
+  stageMode: "hero" | "transit" | "section";
   pulseBurst: PulseBurstPayload | null;
   onBurstFired: (regionIdx: number) => void;
 }
@@ -163,6 +168,8 @@ function StopNeuronAssembly({
   previewRegionRef,
   revealRef,
   inspectedPart,
+  hoveredSubModule,
+  stageMode,
   pulseBurst,
   onBurstFired,
 }: StopNeuronAssemblyProps) {
@@ -185,6 +192,8 @@ function StopNeuronAssembly({
 
   const hoveredRoleRef = useRef<NeuralPartRole | null>(null);
   const inspectedPartRef = useRef<InspectedSchematicPart | null>(inspectedPart);
+  const hoveredSubModuleRef = useRef<HoveredSubModulePayload | null>(hoveredSubModule);
+  const stageModeRef = useRef<"hero" | "transit" | "section">(stageMode);
   const lastHandledBurstCountRef = useRef<number | null>(null);
   const animRef = useRef({
     nodeReveal: 0,
@@ -193,6 +202,8 @@ function StopNeuronAssembly({
     dendriteHover: 0,
     axonHover: 0,
     burst: 0,
+    activeSubPart: 0,
+    subPartFocus: 0,
   });
 
   const regionMeta = BRAIN_REGIONS[bundle.regionIdx];
@@ -374,6 +385,15 @@ function StopNeuronAssembly({
   }, [inspectedPart, invalidate]);
 
   useEffect(() => {
+    hoveredSubModuleRef.current = hoveredSubModule;
+    invalidate();
+  }, [hoveredSubModule, invalidate]);
+
+  useEffect(() => {
+    stageModeRef.current = stageMode;
+  }, [stageMode]);
+
+  useEffect(() => {
     if (!pulseBurst) return;
     if (lastHandledBurstCountRef.current === null) {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -403,7 +423,7 @@ function StopNeuronAssembly({
       : -1;
     const focusStop = previewStop > 0 ? previewStop : dive.continuousStop;
     const distFromFocus = Math.abs(bundle.stopIndex - focusStop);
-    const inWindow = globalReveal > 0.01 && distFromFocus <= (isMobile ? 1.75 : 2.15);
+    const inWindow = globalReveal > 0.01 && distFromFocus <= (isMobile ? 2.0 : 2.45);
     if (!inWindow && hoveredRoleRef.current !== null) {
       hoveredRoleRef.current = null;
     }
@@ -416,6 +436,20 @@ function StopNeuronAssembly({
     const anim = animRef.current;
     const targetNodeReveal = inWindow ? 1 : 0;
 
+    const hoveredSub = hoveredSubModuleRef.current;
+    let targetSubPart = anim.activeSubPart;
+    let targetSubFocus = 0;
+    if (hoveredSub?.regionId === bundle.regionId) {
+      targetSubPart = hoveredSub.index;
+      targetSubFocus = 1.0;
+    } else if (
+      dive.activeRegionIndex === bundle.regionIdx &&
+      stageModeRef.current === "section"
+    ) {
+      targetSubPart = dive.scrollSubModuleFloat;
+      targetSubFocus = 0.68;
+    }
+
     if (reducedMotion) {
       anim.nodeReveal = targetNodeReveal;
       anim.somaHover = activeRole === "soma" ? 1 : 0;
@@ -423,8 +457,12 @@ function StopNeuronAssembly({
       anim.dendriteHover = activeRole === "dendrite" ? 1 : 0;
       anim.axonHover = activeRole === "axon" ? 1 : 0;
       anim.burst = 0;
+      anim.activeSubPart = targetSubPart;
+      anim.subPartFocus = targetSubFocus;
     } else {
       damp(anim, "nodeReveal", targetNodeReveal, 0.16, delta);
+      damp(anim, "activeSubPart", targetSubPart, 0.14, delta);
+      damp(anim, "subPartFocus", targetSubFocus, 0.14, delta);
       const rate = Math.min(1, delta * 10);
       anim.somaHover += ((activeRole === "soma" ? 1 : 0) - anim.somaHover) * rate;
       anim.memoryHover += ((activeRole === "memory" ? 1 : 0) - anim.memoryHover) * rate;
@@ -449,6 +487,7 @@ function StopNeuronAssembly({
         ? 0.45 + 0.55 * dVoice.currentNote.velocity
         : 0.22;
     const rmVal = reducedMotion ? 1 : 0;
+    const subPartCount = Math.max(1, regionMeta.subModules.length);
 
     const tickPackageUniforms = (
       mat: ShaderMaterial | null,
@@ -465,6 +504,9 @@ function StopNeuronAssembly({
       u.uNodeReveal.value = anim.nodeReveal;
       u.uVoiceEnergy.value = voiceEnergy;
       u.uReducedMotion.value = rmVal;
+      u.uActiveSubPart.value = anim.activeSubPart;
+      u.uSubPartFocus.value = anim.subPartFocus;
+      u.uSubPartCount.value = subPartCount;
     };
 
     const somaFocus = isFocused + anim.axonHover * 1.2;
@@ -488,6 +530,9 @@ function StopNeuronAssembly({
       u.uStepFrac.value = reducedMotion ? 0.5 : dVoice.glideT;
       u.uStepArrival.value = reducedMotion ? 0.25 : dVoice.arrivalFlash;
       u.uVoiceEnergy.value = voiceEnergy;
+      u.uActiveSubPart.value = anim.activeSubPart;
+      u.uSubPartFocus.value = anim.subPartFocus;
+      u.uSubPartCount.value = subPartCount;
     };
 
     tickDendriteUniforms(dendriteBusMatRef.current);
@@ -515,6 +560,35 @@ function StopNeuronAssembly({
     }
   });
 
+  const resolveNearestSubModuleIndex = (
+    e: ThreeEvent<PointerEvent | MouseEvent>
+  ): number => {
+    const centers = bundle.data.subModuleCenters;
+    const maxIdx = Math.max(0, regionMeta.subModules.length - 1);
+    if (groupRef.current && centers.length > 0) {
+      groupRef.current.worldToLocal(TMP_LOCAL_HIT.copy(e.point));
+      let bestIdx = 0;
+      let bestDistSq = Infinity;
+      for (let k = 0; k < centers.length; k++) {
+        const c = centers[k];
+        const dx = TMP_LOCAL_HIT.x - c[0];
+        const dy = TMP_LOCAL_HIT.y - c[1];
+        const dz = TMP_LOCAL_HIT.z - c[2];
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = k;
+        }
+      }
+      return Math.min(maxIdx, bestIdx);
+    }
+    const fallback =
+      hoveredSubModuleRef.current?.regionId === bundle.regionId
+        ? hoveredSubModuleRef.current.index
+        : 0;
+    return Math.max(0, Math.min(maxIdx, fallback));
+  };
+
   const handlePointer =
     (role: NeuralPartRole) => (e: ThreeEvent<PointerEvent>) => {
       if (getTransientDiveState().continuousStop <= 0.4) return;
@@ -531,9 +605,12 @@ function StopNeuronAssembly({
       document.body.style.cursor = "pointer";
       hoveredRoleRef.current = role;
       const callout = regionMeta.callouts[role];
+      const subIdx = resolveNearestSubModuleIndex(e);
+      const subModule = regionMeta.subModules[subIdx];
       setHoveredHardwareCallout({
         regionId: bundle.regionId,
         callout,
+        subModule,
         clientX: e.nativeEvent.clientX,
         clientY: e.nativeEvent.clientY,
       });
@@ -554,10 +631,12 @@ function StopNeuronAssembly({
     if (getTransientDiveState().continuousStop <= 0.4) return;
     if (isPointerOverUiSurface(e)) return;
     e.stopPropagation();
+    const subIdx = resolveNearestSubModuleIndex(e);
     animRef.current.burst = 1.0;
     onBurstFired(bundle.regionIdx);
     lastHandledBurstCountRef.current = (pulseBurst?.count ?? 0) + 1;
     triggerHardwarePulseBurst(bundle.regionId);
+    navigateToSubModule(bundle.regionId, subIdx);
     invalidate();
   };
 
@@ -716,13 +795,20 @@ export function SiliconNeuronNetwork({
   const packetMatRef = useRef<ShaderMaterial>(null);
   const backplaneLinesMatRef = useRef<ShaderMaterial>(null);
   const backplaneViaMatRef = useRef<ShaderMaterial>(null);
+  const relayCoreMatRef = useRef<ShaderMaterial>(null);
+  const relayShellBackMatRef = useRef<ShaderMaterial>(null);
+  const relayShellFrontMatRef = useRef<ShaderMaterial>(null);
+  const relayBusMatRef = useRef<ShaderMaterial>(null);
+  const relayRibbonMatRef = useRef<ShaderMaterial>(null);
+  const relaySmdMatRef = useRef<ShaderMaterial>(null);
   const beaconMatRef = useRef<MeshBasicMaterial>(null);
 
   const stepRingInstRef = useRef<InstancedMesh>(null);
   const packetInstRef = useRef<InstancedMesh>(null);
+  const relaySmdInstRef = useRef<InstancedMesh>(null);
   const beaconInstRef = useRef<InstancedMesh>(null);
 
-  const { inspectedPart, pulseBurst } = useBrainDiveUi();
+  const { inspectedPart, pulseBurst, hoveredSubModule, stageMode } = useBrainDiveUi();
   const { presetId } = useSymphonyUi();
 
   const previewRegionRef = useRef<BrainRegionId | null>(previewRegionId);
@@ -820,6 +906,45 @@ export function SiliconNeuronNetwork({
     const backplaneLinesShader = createBackplaneLatticeShaderParams(initialPalette);
     const backplaneViaShader = createBackplaneViaPointShaderParams(initialPalette);
 
+    const relayMaskTex = createPlaceholderTexture(90, 210, 230, 255);
+    const relayNormalTex = createPlaceholderTexture(128, 128, 255, 255);
+    const relaySharedOpts = {
+      maskMap: relayMaskTex,
+      normalMap: relayNormalTex,
+      accentHex: initialPalette.tertiary,
+      secondaryHex: initialPalette.primary,
+      palette: initialPalette,
+    };
+    const relayCoreShader = createSiliconCoreShaderParams(relaySharedOpts);
+    const relayShellBackShader = createCrystalShellShaderParams({
+      ...relaySharedOpts,
+      pass: "back",
+    });
+    const relayShellFrontShader = createCrystalShellShaderParams({
+      ...relaySharedOpts,
+      pass: "front",
+    });
+    const relayBusShader = createDendriteTraceShaderParams({
+      accentHex: initialPalette.primary,
+      secondaryHex: initialPalette.tertiary,
+      primaryHex: initialPalette.primary,
+      palette: initialPalette,
+      pass: "opaque-bus",
+    });
+    const relayRibbonShader = createDendriteTraceShaderParams({
+      accentHex: initialPalette.quaternary,
+      secondaryHex: initialPalette.tertiary,
+      primaryHex: initialPalette.primary,
+      palette: initialPalette,
+      pass: "crystal-ribbon",
+    });
+    const relaySmdShader = createMicroHardwareShaderParams(
+      "smd",
+      initialPalette,
+      initialPalette.primary,
+      initialPalette.tertiary
+    );
+
     const sharedSmdGeo = new BoxGeometry(0.024, 0.012, 0.014);
     const sharedBgaGeo = new SphereGeometry(0.012, 10, 8);
     const beaconGeo = new SphereGeometry(0.09, 12, 10);
@@ -838,6 +963,14 @@ export function SiliconNeuronNetwork({
       packetShader,
       backplaneLinesShader,
       backplaneViaShader,
+      relayMaskTex,
+      relayNormalTex,
+      relayCoreShader,
+      relayShellBackShader,
+      relayShellFrontShader,
+      relayBusShader,
+      relayRibbonShader,
+      relaySmdShader,
       sharedSmdGeo,
       sharedBgaGeo,
       beaconGeo,
@@ -1086,6 +1219,15 @@ export function SiliconNeuronNetwork({
       }
       beaconMesh.instanceMatrix.needsUpdate = true;
     }
+
+    const relaySmdMesh = relaySmdInstRef.current;
+    if (relaySmdMesh) {
+      const rMats = networkSpecs.axonNetwork.corridorRelays.relaySmdMatrices;
+      for (let i = 0; i < rMats.length; i++) {
+        relaySmdMesh.setMatrixAt(i, rMats[i]);
+      }
+      relaySmdMesh.instanceMatrix.needsUpdate = true;
+    }
     invalidate();
   }, [invalidate, networkSpecs]);
 
@@ -1101,6 +1243,12 @@ export function SiliconNeuronNetwork({
       networkSpecs.axonNetwork.stepRingGeo.dispose();
       networkSpecs.axonNetwork.ambientNodesGeo.dispose();
       networkSpecs.axonNetwork.ambientLinesGeo.dispose();
+      networkSpecs.axonNetwork.corridorRelays.relayCoreGeo.dispose();
+      networkSpecs.axonNetwork.corridorRelays.relayShellGeo.dispose();
+      networkSpecs.axonNetwork.corridorRelays.relayBusGeo.dispose();
+      networkSpecs.axonNetwork.corridorRelays.relayRibbonGeo.dispose();
+      networkSpecs.relayMaskTex.dispose();
+      networkSpecs.relayNormalTex.dispose();
       networkSpecs.packetGeo.dispose();
       networkSpecs.sharedSmdGeo.dispose();
       networkSpecs.sharedBgaGeo.dispose();
@@ -1169,6 +1317,7 @@ export function SiliconNeuronNetwork({
         u.uIsLight.value = isLightVal;
         u.uPrimary.value.set(p.primary);
         u.uSecondary.value.set(p.secondary);
+        u.uTertiary.value.set(p.tertiary);
         u.uQuaternary.value.set(p.quaternary);
       }
 
@@ -1177,7 +1326,48 @@ export function SiliconNeuronNetwork({
         u.uIsLight.value = isLightVal;
         u.uPrimary.value.set(p.primary);
         u.uSecondary.value.set(p.secondary);
+        u.uTertiary.value.set(p.tertiary);
         u.uQuaternary.value.set(p.quaternary);
+      }
+
+      const syncRelayPkgTheme = (mat: ShaderMaterial | null) => {
+        if (!mat) return;
+        const u = mat.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uAccent.value.set(p.tertiary);
+        u.uSecondary.value.set(p.primary);
+        u.uSurface.value.set(p.surfaceColor);
+        u.uBoard.value.set(p.boardColor);
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
+      };
+      syncRelayPkgTheme(relayCoreMatRef.current);
+      syncRelayPkgTheme(relayShellBackMatRef.current);
+      syncRelayPkgTheme(relayShellFrontMatRef.current);
+
+      const syncRelayDendriteTheme = (
+        mat: ShaderMaterial | null,
+        accentHex: string
+      ) => {
+        if (!mat) return;
+        const u = mat.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uAccent.value.set(accentHex);
+        u.uSecondary.value.set(p.tertiary);
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uSurface.value.set(p.surfaceColor);
+      };
+      syncRelayDendriteTheme(relayBusMatRef.current, p.primary);
+      syncRelayDendriteTheme(relayRibbonMatRef.current, p.quaternary);
+
+      if (relaySmdMatRef.current) {
+        const u = relaySmdMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uAccent.value.set(p.primary);
+        u.uSecondary.value.set(p.tertiary);
       }
 
       if (beaconMatRef.current) {
@@ -1277,17 +1467,60 @@ export function SiliconNeuronNetwork({
       u.uReveal.value = reveal;
     }
     if (backplaneLinesMatRef.current) {
+      backplaneLinesMatRef.current.uniforms.uTime.value = elapsed;
       backplaneLinesMatRef.current.uniforms.uBarPos.value = reducedMotion
         ? 0.25
         : clock.barPos;
       backplaneLinesMatRef.current.uniforms.uReveal.value = reveal;
     }
     if (backplaneViaMatRef.current) {
+      backplaneViaMatRef.current.uniforms.uTime.value = elapsed;
       backplaneViaMatRef.current.uniforms.uBarPos.value = reducedMotion
         ? 0.25
         : clock.barPos;
       backplaneViaMatRef.current.uniforms.uPixelRatio.value = state.viewport.dpr;
       backplaneViaMatRef.current.uniforms.uReveal.value = reveal;
+    }
+
+    const dVoice = clock.voices.dendrite;
+    const relayVoiceEnergy =
+      dVoice.currentNote.velocity > 0.01
+        ? 0.45 + 0.55 * dVoice.currentNote.velocity
+        : 0.24;
+    const tickRelayPkg = (mat: ShaderMaterial | null) => {
+      if (!mat) return;
+      const u = mat.uniforms;
+      u.uTime.value = elapsed;
+      u.uReveal.value = reveal;
+      u.uNodeReveal.value = 1;
+      u.uReducedMotion.value = rmVal;
+      u.uVoiceEnergy.value = relayVoiceEnergy;
+    };
+    tickRelayPkg(relayCoreMatRef.current);
+    tickRelayPkg(relayShellBackMatRef.current);
+    tickRelayPkg(relayShellFrontMatRef.current);
+
+    const tickRelayDendrite = (mat: ShaderMaterial | null) => {
+      if (!mat) return;
+      const u = mat.uniforms;
+      u.uTime.value = elapsed;
+      u.uReveal.value = reveal;
+      u.uNodeReveal.value = 1;
+      u.uReducedMotion.value = rmVal;
+      u.uStepsPerLink.value = dVoice.stepsPerLink;
+      u.uStepFrac.value = reducedMotion ? 0.5 : dVoice.glideT;
+      u.uStepArrival.value = reducedMotion ? 0.25 : dVoice.arrivalFlash;
+      u.uVoiceEnergy.value = relayVoiceEnergy;
+    };
+    tickRelayDendrite(relayBusMatRef.current);
+    tickRelayDendrite(relayRibbonMatRef.current);
+
+    if (relaySmdMatRef.current) {
+      const u = relaySmdMatRef.current.uniforms;
+      u.uTime.value = elapsed;
+      u.uReveal.value = reveal;
+      u.uNodeReveal.value = 1;
+      u.uReducedMotion.value = rmVal;
     }
     if (beaconMatRef.current) {
       beaconMatRef.current.opacity = 0.28 * reveal;
@@ -1388,6 +1621,8 @@ export function SiliconNeuronNetwork({
             previewRegionRef={previewRegionRef}
             revealRef={revealRef}
             inspectedPart={inspectedPart}
+            hoveredSubModule={hoveredSubModule}
+            stageMode={stageMode}
             pulseBurst={pulseBurst}
             onBurstFired={handleBurstFired}
           />
@@ -1463,7 +1698,7 @@ export function SiliconNeuronNetwork({
         <shaderMaterial ref={packetMatRef} args={[networkSpecs.packetShader]} />
       </instancedMesh>
 
-      {/* Floor Backplane Circuit Datum (y = -2.55): Bucket 0 Traces + Bucket 1 Circular SDF Micro-Vias */}
+      {/* Sloped Motherboard & Flanking Mezzanine Trace Walls: Bucket 0 Traces + Bucket 1 Vias */}
       <lineSegments
         geometry={networkSpecs.axonNetwork.ambientLinesGeo}
         renderOrder={0}
@@ -1482,6 +1717,61 @@ export function SiliconNeuronNetwork({
           args={[networkSpecs.backplaneViaShader]}
         />
       </points>
+
+      {/* Mid-Corridor Silicon Bus-Repeater / VRM / Clock-Distribution Relay Assemblies */}
+      <mesh
+        geometry={networkSpecs.axonNetwork.corridorRelays.relayCoreGeo}
+        renderOrder={0}
+      >
+        <shaderMaterial ref={relayCoreMatRef} args={[networkSpecs.relayCoreShader]} />
+      </mesh>
+      <mesh
+        geometry={networkSpecs.axonNetwork.corridorRelays.relayBusGeo}
+        renderOrder={0}
+      >
+        <shaderMaterial ref={relayBusMatRef} args={[networkSpecs.relayBusShader]} />
+      </mesh>
+      <mesh
+        geometry={networkSpecs.axonNetwork.corridorRelays.relayShellGeo}
+        renderOrder={2}
+      >
+        <shaderMaterial
+          ref={relayShellBackMatRef}
+          args={[networkSpecs.relayShellBackShader]}
+        />
+      </mesh>
+      <mesh
+        geometry={networkSpecs.axonNetwork.corridorRelays.relayShellGeo}
+        renderOrder={3}
+      >
+        <shaderMaterial
+          ref={relayShellFrontMatRef}
+          args={[networkSpecs.relayShellFrontShader]}
+        />
+      </mesh>
+      <mesh
+        geometry={networkSpecs.axonNetwork.corridorRelays.relayRibbonGeo}
+        renderOrder={3}
+      >
+        <shaderMaterial
+          ref={relayRibbonMatRef}
+          args={[networkSpecs.relayRibbonShader]}
+        />
+      </mesh>
+      {networkSpecs.axonNetwork.corridorRelays.relaySmdMatrices.length > 0 && (
+        <instancedMesh
+          ref={relaySmdInstRef}
+          args={[
+            networkSpecs.sharedSmdGeo,
+            undefined,
+            networkSpecs.axonNetwork.corridorRelays.relaySmdMatrices.length,
+          ]}
+          frustumCulled={false}
+          renderOrder={3}
+        >
+          <shaderMaterial ref={relaySmdMatRef} args={[networkSpecs.relaySmdShader]} />
+        </instancedMesh>
+      )}
     </group>
   );
 }

@@ -7,6 +7,7 @@ import type {
   BrainRegionId,
   HardwareComponentCallout,
   NeuralPartRole,
+  SubModuleCallout,
 } from "@/data/types";
 import { getReducedMotionSnapshot, wakeFrameGovernor } from "./themeMotionStore";
 
@@ -17,13 +18,25 @@ export interface TransientDiveState {
   scrollVelocity: number;
   readingBlend: number;
   activeRegionIndex: number;
+  activeSubModuleIndex: number;
+  scrollSubModuleFloat: number;
 }
 
 export interface HoveredHardwarePayload {
   regionId: BrainRegionId;
   callout: HardwareComponentCallout;
+  subModule?: SubModuleCallout;
   clientX: number;
   clientY: number;
+}
+
+export interface SubModuleRef {
+  regionId: BrainRegionId;
+  index: number;
+}
+
+export interface HoveredSubModulePayload extends SubModuleRef {
+  source: "2d" | "3d";
 }
 
 export interface PulseBurstPayload {
@@ -47,6 +60,14 @@ export interface BrainDiveUiSnapshot {
   inspectedPart: InspectedSchematicPart | null;
   pulseBurst: PulseBurstPayload | null;
   inspect3dActive: boolean;
+  activeSubModule: SubModuleRef | null;
+  hoveredSubModule: HoveredSubModulePayload | null;
+}
+
+interface CachedSubModuleBounds {
+  index: number;
+  top: number;
+  bottom: number;
 }
 
 interface CachedStopBounds {
@@ -56,6 +77,7 @@ interface CachedStopBounds {
   transitBottom: number;
   sectionTop: number;
   sectionBottom: number;
+  subModules: CachedSubModuleBounds[];
 }
 
 interface CachedWaypoints {
@@ -72,6 +94,8 @@ const DEFAULT_TRANSIENT: TransientDiveState = {
   scrollVelocity: 0,
   readingBlend: 0,
   activeRegionIndex: -1,
+  activeSubModuleIndex: 0,
+  scrollSubModuleFloat: 0,
 };
 
 const SERVER_UI_SNAPSHOT: BrainDiveUiSnapshot = {
@@ -83,6 +107,8 @@ const SERVER_UI_SNAPSHOT: BrainDiveUiSnapshot = {
   inspectedPart: null,
   pulseBurst: null,
   inspect3dActive: false,
+  activeSubModule: null,
+  hoveredSubModule: null,
 };
 
 let transientState: TransientDiveState = { ...DEFAULT_TRANSIENT };
@@ -133,6 +159,14 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
       partial.inspect3dActive !== undefined
         ? partial.inspect3dActive
         : uiSnapshot.inspect3dActive,
+    activeSubModule:
+      partial.activeSubModule !== undefined
+        ? partial.activeSubModule
+        : uiSnapshot.activeSubModule,
+    hoveredSubModule:
+      partial.hoveredSubModule !== undefined
+        ? partial.hoveredSubModule
+        : uiSnapshot.hoveredSubModule,
   };
 
   const hoverSame =
@@ -141,6 +175,7 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
       uiSnapshot.hoveredHardware !== null &&
       next.hoveredHardware.regionId === uiSnapshot.hoveredHardware.regionId &&
       next.hoveredHardware.callout.id === uiSnapshot.hoveredHardware.callout.id &&
+      next.hoveredHardware.subModule?.anchorId === uiSnapshot.hoveredHardware.subModule?.anchorId &&
       Math.abs(next.hoveredHardware.clientX - uiSnapshot.hoveredHardware.clientX) < 3 &&
       Math.abs(next.hoveredHardware.clientY - uiSnapshot.hoveredHardware.clientY) < 3);
 
@@ -158,6 +193,21 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
       uiSnapshot.pulseBurst !== null &&
       next.pulseBurst.count === uiSnapshot.pulseBurst.count);
 
+  const activeSubSame =
+    next.activeSubModule === uiSnapshot.activeSubModule ||
+    (next.activeSubModule !== null &&
+      uiSnapshot.activeSubModule !== null &&
+      next.activeSubModule.regionId === uiSnapshot.activeSubModule.regionId &&
+      next.activeSubModule.index === uiSnapshot.activeSubModule.index);
+
+  const hoveredSubSame =
+    next.hoveredSubModule === uiSnapshot.hoveredSubModule ||
+    (next.hoveredSubModule !== null &&
+      uiSnapshot.hoveredSubModule !== null &&
+      next.hoveredSubModule.regionId === uiSnapshot.hoveredSubModule.regionId &&
+      next.hoveredSubModule.index === uiSnapshot.hoveredSubModule.index &&
+      next.hoveredSubModule.source === uiSnapshot.hoveredSubModule.source);
+
   if (
     next.stageMode === uiSnapshot.stageMode &&
     next.activeRegionId === uiSnapshot.activeRegionId &&
@@ -166,7 +216,9 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
     next.inspect3dActive === uiSnapshot.inspect3dActive &&
     hoverSame &&
     inspectedSame &&
-    burstSame
+    burstSame &&
+    activeSubSame &&
+    hoveredSubSame
   ) {
     return;
   }
@@ -204,6 +256,23 @@ function calibrateWaypoints(): void {
     const sectionTop = sectionRect ? sectionRect.top + scrollY : transitBottom;
     const sectionBottom = sectionRect ? sectionRect.bottom + scrollY : sectionTop + vh * 0.7;
 
+    const subModules: CachedSubModuleBounds[] = [];
+    const subEls = document.querySelectorAll<HTMLElement>(
+      `[data-sub-module^="${region.id}:"]`
+    );
+    for (const subEl of subEls) {
+      const rawIdx = subEl.dataset.subModule?.split(":")[1];
+      const idx = rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : Number.NaN;
+      if (!Number.isFinite(idx)) continue;
+      const subRect = subEl.getBoundingClientRect();
+      subModules.push({
+        index: idx,
+        top: subRect.top + scrollY,
+        bottom: subRect.bottom + scrollY,
+      });
+    }
+    subModules.sort((a, b) => a.index - b.index);
+
     stops.push({
       regionIndex: i,
       regionId: region.id,
@@ -211,6 +280,7 @@ function calibrateWaypoints(): void {
       transitBottom,
       sectionTop,
       sectionBottom,
+      subModules,
     });
   }
 
@@ -235,7 +305,54 @@ function evaluateScroll(velocity: number): void {
   let continuousStop = heroProgress * 0.48;
   let readingBlend = 0;
   let activeRegionIndex = -1;
+  let activeSubModuleIndex = 0;
+  let scrollSubModuleFloat = 0;
   let stageMode: "hero" | "transit" | "section" = "hero";
+
+  const resolveSubModuleProgress = (
+    subs: readonly CachedSubModuleBounds[],
+    y: number
+  ): { index: number; floatPos: number } => {
+    if (subs.length === 0) return { index: 0, floatPos: 0 };
+    if (subs.length === 1) return { index: subs[0].index, floatPos: subs[0].index };
+
+    let resolvedIndex = subs[0].index;
+    for (let j = 0; j < subs.length; j++) {
+      const s = subs[j];
+      if (y >= s.top && y <= s.bottom) {
+        resolvedIndex = s.index;
+        break;
+      }
+      if (y >= s.top) {
+        resolvedIndex = s.index;
+      }
+    }
+
+    const firstMid = (subs[0].top + subs[0].bottom) * 0.5;
+    if (y <= firstMid) {
+      return { index: resolvedIndex, floatPos: subs[0].index };
+    }
+    const last = subs[subs.length - 1];
+    const lastMid = (last.top + last.bottom) * 0.5;
+    if (y >= lastMid) {
+      return { index: resolvedIndex, floatPos: last.index };
+    }
+
+    let floatPos = resolvedIndex;
+    for (let j = 0; j < subs.length - 1; j++) {
+      const a = subs[j];
+      const b = subs[j + 1];
+      const midA = (a.top + a.bottom) * 0.5;
+      const midB = (b.top + b.bottom) * 0.5;
+      if (y >= midA && y <= midB) {
+        const t = clamp((y - midA) / Math.max(1, midB - midA), 0, 1);
+        floatPos = a.index + (b.index - a.index) * t;
+        break;
+      }
+    }
+
+    return { index: resolvedIndex, floatPos };
+  };
 
   if (stops.length > 0) {
     const firstTransitTop = stops[0].transitTop;
@@ -288,6 +405,9 @@ function evaluateScroll(velocity: number): void {
             smoothstep(0.0, 0.05, tSection) * (1 - smoothstep(0.93, 1.0, tSection) * 0.65);
           activeRegionIndex = i;
           stageMode = "section";
+          const subProgress = resolveSubModuleProgress(stop.subModules, focalY);
+          activeSubModuleIndex = subProgress.index;
+          scrollSubModuleFloat = subProgress.floatPos;
           matched = true;
           break;
         }
@@ -299,6 +419,9 @@ function evaluateScroll(velocity: number): void {
         readingBlend = 0.5;
         activeRegionIndex = lastIdx;
         stageMode = "section";
+        const subProgress = resolveSubModuleProgress(stops[lastIdx].subModules, focalY);
+        activeSubModuleIndex = subProgress.index;
+        scrollSubModuleFloat = subProgress.floatPos;
       }
     }
   }
@@ -310,6 +433,8 @@ function evaluateScroll(velocity: number): void {
     scrollVelocity: velocity,
     readingBlend,
     activeRegionIndex,
+    activeSubModuleIndex,
+    scrollSubModuleFloat,
   };
   notifyTransient();
 
@@ -318,24 +443,39 @@ function evaluateScroll(velocity: number): void {
       ? BRAIN_REGIONS[activeRegionIndex].id
       : null;
 
+  const activeSubModule: SubModuleRef | null =
+    stageMode === "section" && activeRegionId
+      ? { regionId: activeRegionId, index: activeSubModuleIndex }
+      : null;
+
   const shouldClearHover =
     uiSnapshot.hoveredHardware !== null && Math.abs(scrollY - lastHoverScrollY) > 4;
   if (shouldClearHover) {
     if (typeof document !== "undefined") {
       document.body.style.cursor = "";
     }
+    const nextHoveredSub =
+      uiSnapshot.hoveredSubModule?.source === "3d" ? null : uiSnapshot.hoveredSubModule;
     if (uiSnapshot.inspectedPart?.source === "3d") {
       commitUiSnapshot({
         stageMode,
         activeRegionId,
+        activeSubModule,
         hoveredHardware: null,
+        hoveredSubModule: nextHoveredSub,
         inspectedPart: null,
       });
     } else {
-      commitUiSnapshot({ stageMode, activeRegionId, hoveredHardware: null });
+      commitUiSnapshot({
+        stageMode,
+        activeRegionId,
+        activeSubModule,
+        hoveredHardware: null,
+        hoveredSubModule: nextHoveredSub,
+      });
     }
   } else {
-    commitUiSnapshot({ stageMode, activeRegionId });
+    commitUiSnapshot({ stageMode, activeRegionId, activeSubModule });
   }
 }
 
@@ -456,8 +596,18 @@ export function setHoveredHardwareCallout(
       lastHoverScrollY = window.scrollY;
     }
     wakeFrameGovernor();
+    const nextHoveredSub: HoveredSubModulePayload | null = hoveredHardware.subModule
+      ? {
+          regionId: hoveredHardware.regionId,
+          index: hoveredHardware.subModule.index,
+          source: "3d",
+        }
+      : uiSnapshot.hoveredSubModule?.source === "3d"
+        ? null
+        : uiSnapshot.hoveredSubModule;
     commitUiSnapshot({
       hoveredHardware,
+      hoveredSubModule: nextHoveredSub,
       inspectedPart: {
         regionId: hoveredHardware.regionId,
         partRole: hoveredHardware.callout.partRole,
@@ -467,11 +617,24 @@ export function setHoveredHardwareCallout(
     return;
   }
 
+  const nextHoveredSub =
+    uiSnapshot.hoveredSubModule?.source === "3d" ? null : uiSnapshot.hoveredSubModule;
   if (uiSnapshot.inspectedPart?.source === "3d") {
-    commitUiSnapshot({ hoveredHardware: null, inspectedPart: null });
+    commitUiSnapshot({
+      hoveredHardware: null,
+      hoveredSubModule: nextHoveredSub,
+      inspectedPart: null,
+    });
   } else {
-    commitUiSnapshot({ hoveredHardware: null });
+    commitUiSnapshot({ hoveredHardware: null, hoveredSubModule: nextHoveredSub });
   }
+}
+
+export function setHoveredSubModule(hoveredSubModule: HoveredSubModulePayload | null): void {
+  if (hoveredSubModule !== null) {
+    wakeFrameGovernor();
+  }
+  commitUiSnapshot({ hoveredSubModule });
 }
 
 export function setInspectedSchematicPart(
@@ -627,6 +790,38 @@ export function navigateToBrainRegion(
       if (window.location.hash !== targetHash) {
         window.history.pushState(null, "", targetHash);
       }
+      document.getElementById(region.sectionId)?.focus({ preventScroll: true });
+    }
+  });
+}
+
+export function navigateToSubModule(regionId: BrainRegionId, index: number): void {
+  if (typeof window === "undefined") return;
+  const region = BRAIN_REGION_BY_ID[regionId];
+  if (!region) return;
+
+  if (uiSnapshot.inspect3dActive) {
+    commitUiSnapshot({ inspect3dActive: false });
+  }
+
+  const anchorId = `${regionId}:${index}`;
+  const getTargetTop = (): number | null => {
+    const el =
+      document.querySelector<HTMLElement>(`[data-sub-module="${anchorId}"]`) ??
+      document.getElementById(region.sectionId);
+    if (!el) return null;
+    return Math.max(0, el.getBoundingClientRect().top + window.scrollY - 72);
+  };
+
+  runScrollNavigation(getTargetTop, () => {
+    const targetHash = `#${region.sectionId}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, "", targetHash);
+    }
+    const targetEl = document.querySelector<HTMLElement>(`[data-sub-module="${anchorId}"]`);
+    if (targetEl && targetEl.tabIndex >= 0) {
+      targetEl.focus({ preventScroll: true });
+    } else {
       document.getElementById(region.sectionId)?.focus({ preventScroll: true });
     }
   });

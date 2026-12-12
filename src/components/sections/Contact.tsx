@@ -3,16 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import { FaCheck, FaRegCopy } from "react-icons/fa6";
 import { AccentDots } from "@/components/ui/AccentDots";
+import { isSubModuleActive } from "@/components/ui/HardwareCalloutOverlay";
 import { PageSection } from "@/components/ui/PageSection";
 import { SocialLinks } from "@/components/ui/SocialLinks";
 import { contactContent, contactInfo, SECTION_BY_ID } from "@/data/profile";
-import { navigateToDorsalCortex } from "@/lib/brainDiveStore";
+import {
+  navigateToDorsalCortex,
+  setHoveredSubModule,
+  useBrainDiveUi,
+} from "@/lib/brainDiveStore";
 
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
 export function Contact() {
   const [copied, setCopied] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { activeSubModule, hoveredSubModule } = useBrainDiveUi();
 
   useEffect(() => {
     return () => {
@@ -84,7 +90,20 @@ export function Contact() {
           </div>
 
           <div className="flex flex-col items-center lg:items-end gap-4 shrink-0">
-            <div className="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-inset/50 px-3.5 py-2">
+            <div
+              data-sub-module="brainstem:0"
+              data-sub-accent="primary"
+              data-sub-active={
+                isSubModuleActive("brainstem", 0, activeSubModule, hoveredSubModule)
+                  ? "true"
+                  : undefined
+              }
+              onMouseEnter={() =>
+                setHoveredSubModule({ regionId: "brainstem", index: 0, source: "2d" })
+              }
+              onMouseLeave={() => setHoveredSubModule(null)}
+              className="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-inset/50 px-3.5 py-2"
+            >
               <a
                 href={`mailto:${contactInfo.email}`}
                 className="text-sm font-mono text-fg-strong hover:text-primary-fg transition-colors"
@@ -118,31 +137,60 @@ export function Contact() {
               {copied ? `${contactInfo.email} copied to clipboard.` : ""}
             </span>
 
-            <SocialLinks size="md" />
+            <div
+              data-sub-module="brainstem:1"
+              data-sub-accent="primary"
+              data-sub-active={
+                isSubModuleActive("brainstem", 1, activeSubModule, hoveredSubModule)
+                  ? "true"
+                  : undefined
+              }
+              onMouseEnter={() =>
+                setHoveredSubModule({ regionId: "brainstem", index: 1, source: "2d" })
+              }
+              onMouseLeave={() => setHoveredSubModule(null)}
+              className="rounded-full p-1 -m-1"
+            >
+              <SocialLinks size="md" />
+            </div>
           </div>
         </div>
 
-        <footer
-          data-ui-surface
-          className="pointer-events-auto mt-10 pt-6 px-4 py-3 -mx-4 rounded-xl neural-readability-scrim border-t border-border-subtle flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-fg-muted"
+        <div
+          onMouseEnter={() =>
+            setHoveredSubModule({ regionId: "brainstem", index: 2, source: "2d" })
+          }
+          onMouseLeave={() => setHoveredSubModule(null)}
         >
-          <span className="text-fg-strong font-mono">
-            &copy; {COPYRIGHT_YEAR} {contactContent.copyrightName}
-          </span>
-          <span className="flex gap-1.5 items-center">
-            <AccentDots />
-          </span>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <span className="font-mono">{contactContent.colophon}</span>
-            <button
-              type="button"
-              onClick={() => navigateToDorsalCortex()}
-              className="inline-flex items-center min-h-9 px-3.5 py-1.5 rounded-full text-xs font-mono tracking-wider uppercase border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors cursor-pointer"
-            >
-              {contactContent.returnLabel}
-            </button>
-          </div>
-        </footer>
+          <footer
+            data-ui-surface
+            data-sub-module="brainstem:2"
+            data-sub-accent="primary"
+            data-sub-active={
+              isSubModuleActive("brainstem", 2, activeSubModule, hoveredSubModule)
+                ? "true"
+                : undefined
+            }
+            className="pointer-events-auto mt-10 pt-6 px-4 py-3 -mx-4 rounded-xl neural-readability-scrim border-t border-border-subtle flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-fg-muted"
+          >
+            <span className="text-fg-strong font-mono">
+              &copy; {COPYRIGHT_YEAR} {contactContent.copyrightName}
+            </span>
+            <span className="flex gap-1.5 items-center">
+              <AccentDots />
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <span className="font-mono">{contactContent.colophon}</span>
+              <button
+                type="button"
+                onClick={() => navigateToDorsalCortex()}
+                className="inline-flex items-center min-h-9 px-3.5 py-1.5 rounded-full text-xs font-mono tracking-wider uppercase border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors cursor-pointer"
+              >
+                {contactContent.returnLabel}
+              </button>
+            </div>
+          </footer>
+        </div>
       </div>
     </PageSection>
   );

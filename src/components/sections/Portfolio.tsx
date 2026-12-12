@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { isSubModuleActive } from "@/components/ui/HardwareCalloutOverlay";
 import { PageSection } from "@/components/ui/PageSection";
 import { ProjectCard } from "@/components/ui/ProjectCard";
 import { Reveal } from "@/components/ui/Reveal";
@@ -11,6 +12,7 @@ import {
 import { SECTION_BY_ID } from "@/data/profile";
 import { projects } from "@/data/projects";
 import { ACCENT_TEXT } from "@/lib/accent";
+import { setHoveredSubModule, useBrainDiveUi } from "@/lib/brainDiveStore";
 
 const flagshipProjects = projects.filter((project) => project.tier === "flagship");
 const supportingProjects = projects.filter((project) => project.tier === "supporting");
@@ -18,6 +20,7 @@ const supportingProjects = projects.filter((project) => project.tier === "suppor
 export function Portfolio() {
   const [supportingOpen, setSupportingOpen] = useState(false);
   const supportingPanelId = useId();
+  const { activeSubModule, hoveredSubModule } = useBrainDiveUi();
 
   return (
     <PageSection {...SECTION_BY_ID.Portfolio}>
@@ -25,7 +28,15 @@ export function Portfolio() {
         <div className="grid grid-cols-1 gap-6">
           {flagshipProjects.map((project, index) => (
             <Reveal key={project.id} delay={index * 40}>
-              <ProjectCard {...project} />
+              <ProjectCard
+                {...project}
+                subModuleId={`occipital:${index}`}
+                isSubActive={isSubModuleActive("occipital", index, activeSubModule, hoveredSubModule)}
+                onSubMouseEnter={() =>
+                  setHoveredSubModule({ regionId: "occipital", index, source: "2d" })
+                }
+                onSubMouseLeave={() => setHoveredSubModule(null)}
+              />
             </Reveal>
           ))}
         </div>
@@ -33,6 +44,16 @@ export function Portfolio() {
         {supportingProjects.length > 0 && (
           <div
             data-ui-surface
+            data-sub-module="occipital:5"
+            data-sub-active={
+              isSubModuleActive("occipital", 5, activeSubModule, hoveredSubModule)
+                ? "true"
+                : undefined
+            }
+            onMouseEnter={() =>
+              setHoveredSubModule({ regionId: "occipital", index: 5, source: "2d" })
+            }
+            onMouseLeave={() => setHoveredSubModule(null)}
             className="pointer-events-auto chip-card rounded-xl p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -68,9 +89,9 @@ export function Portfolio() {
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span
-                        className={`text-[11px] font-mono font-semibold tracking-widest uppercase ${ACCENT_TEXT[project.accent]}`}
+                        className={`text-[11px] font-mono font-semibold tracking-wider uppercase ${ACCENT_TEXT[project.accent]}`}
                       >
-                        {project.code}
+                        {project.domainLabel}
                       </span>
                       <span className="text-[11px] font-mono tabular-telemetry text-fg-muted">
                         {project.headlineMetric}

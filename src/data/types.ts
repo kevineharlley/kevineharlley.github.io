@@ -27,6 +27,15 @@ export type NeuronTextureFamily =
   | "npu-signal"
   | "rt-vcache";
 
+export interface SubModuleCallout {
+  index: number;
+  anchorId: string;
+  badge: string;
+  title: string;
+  specTag: string;
+  focusOffset: readonly [number, number, number];
+}
+
 export interface HardwareComponentCallout {
   id: string;
   partRole: NeuralPartRole;
@@ -54,6 +63,7 @@ export interface BrainRegionSpec {
   vantageOffset3D: readonly [number, number, number];
   mapNode2D: readonly [number, number];
   callouts: Record<NeuralPartRole, HardwareComponentCallout>;
+  subModules: readonly SubModuleCallout[];
 }
 
 export interface HeroStratumDomain {
@@ -117,7 +127,8 @@ export type TechGroup =
   | "software-webgl"
   | "silicon-hardware"
   | "enterprise-data"
-  | "spatial-cad-audio";
+  | "spatial-cad-audio"
+  | "consulting-governance";
 
 export type TechApplicationBadge =
   | "ARCHITECTURE"
@@ -129,6 +140,7 @@ export interface Technology {
   id: string;
   name: string;
   icon: IconType;
+  tier: "primary" | "secondary";
   applicationBadge: TechApplicationBadge;
   accent: Accent;
   group: TechGroup;

@@ -17,10 +17,16 @@ import {
   ACCENT_TEXT,
 } from "@/lib/accent";
 
+export interface ProjectCardProps extends Project {
+  subModuleId?: string;
+  isSubActive?: boolean;
+  onSubMouseEnter?: () => void;
+  onSubMouseLeave?: () => void;
+}
+
 export function ProjectCard({
   blueprintId,
   domainLabel,
-  code,
   title,
   contextTag,
   headlineMetric,
@@ -31,26 +37,29 @@ export function ProjectCard({
   linkHref,
   linkText,
   accent,
-}: Project) {
+  subModuleId,
+  isSubActive = false,
+  onSubMouseEnter,
+  onSubMouseLeave,
+}: ProjectCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
 
   return (
-    <article
-      data-ui-surface
-      data-open={isOpen ? "true" : undefined}
-      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
-    >
-      {/* RFC Header */}
+    <div onMouseEnter={onSubMouseEnter} onMouseLeave={onSubMouseLeave}>
+      <article
+        data-ui-surface
+        data-sub-module={subModuleId}
+        data-sub-active={isSubActive ? "true" : undefined}
+        data-open={isOpen ? "true" : undefined}
+        className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
+      >
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-subtle pb-4">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <span className={`font-semibold tracking-widest uppercase ${ACCENT_TEXT[accent]}`}>
-            {code}
+          <span className={`font-semibold uppercase tracking-wider ${ACCENT_TEXT[accent]}`}>
+            {domainLabel}
           </span>
-          <span aria-hidden="true" className="text-fg-muted">
-            {"//"}
-          </span>
-          <span className="text-fg-strong uppercase tracking-wider">{domainLabel}</span>
           <span aria-hidden="true" className="text-fg-muted">
             ·
           </span>
@@ -145,6 +154,7 @@ export function ProjectCard({
           </ul>
         </SchematicDisclosurePanel>
       )}
-    </article>
+      </article>
+    </div>
   );
 }

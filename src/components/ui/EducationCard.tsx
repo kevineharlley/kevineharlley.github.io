@@ -1,6 +1,13 @@
 import { FaGraduationCap } from "react-icons/fa";
-import { ACCENT_BG_SOFT, ACCENT_BORDER, ACCENT_CHIP_BORDER, ACCENT_TEXT } from "@/lib/accent";
 import type { EducationEntry } from "@/data/types";
+import { ACCENT_BG_SOFT, ACCENT_BORDER, ACCENT_CHIP_BORDER, ACCENT_TEXT } from "@/lib/accent";
+
+export interface EducationCardProps extends EducationEntry {
+  subModuleId?: string;
+  isSubActive?: boolean;
+  onSubMouseEnter?: () => void;
+  onSubMouseLeave?: () => void;
+}
 
 export function EducationCard({
   institution,
@@ -10,10 +17,18 @@ export function EducationCard({
   graduationYear,
   accent,
   icon: Icon,
-}: EducationEntry) {
+  subModuleId,
+  isSubActive = false,
+  onSubMouseEnter,
+  onSubMouseLeave,
+}: EducationCardProps) {
   return (
     <div
       data-ui-surface
+      data-sub-module={subModuleId}
+      data-sub-active={isSubActive ? "true" : undefined}
+      onMouseEnter={onSubMouseEnter}
+      onMouseLeave={onSubMouseLeave}
       className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-lg p-6 flex flex-col items-center text-center gap-3`}
     >
       <div

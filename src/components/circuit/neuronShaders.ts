@@ -29,17 +29,44 @@ vec3 pickAccent(float idx, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4) {
 }
 `;
 
+const GLSL_SUBPART_RESPONSE = /* glsl */ `
+vec2 evalSubPartResponse(
+  float subPartId,
+  float activeSubPart,
+  float subPartFocus,
+  float subPartCount,
+  float time,
+  float reducedMotion
+) {
+  if (subPartId < -0.25) {
+    return vec2(1.0, 0.0);
+  }
+  float subMatch = exp(-pow((subPartId - activeSubPart) / 0.38, 2.0)) * step(-0.25, activeSubPart);
+  float idleRipple = 0.5 + 0.5 * sin(
+    (1.0 - reducedMotion) * time * 1.6 - subPartId * (6.28318 / max(1.0, subPartCount))
+  );
+  float dimFactor = mix(1.0, 0.46, subPartFocus * (1.0 - subMatch));
+  float breathFactor = mix(1.0, 0.78 + 0.38 * idleRipple, 1.0 - subPartFocus * 0.65);
+  float activeBoost = 1.0 + subMatch * subPartFocus * 0.72;
+  return vec2(dimFactor * breathFactor * activeBoost, subMatch);
+}
+`;
+
 const PACKAGE_VERTEX_SHADER = /* glsl */ `
+  attribute float aSubPartId;
+
   varying vec2 vUv;
   varying vec3 vLocalPos;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying vec3 vLocalNormal;
+  varying float vSubPartId;
 
   void main() {
     vUv = uv;
     vLocalPos = position;
     vLocalNormal = normal;
+    vSubPartId = aSubPartId;
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
     vWorldPos = worldPos.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -66,6 +93,9 @@ function buildPackageUniforms(opts: {
     uReducedMotion: { value: 0 },
     uVoiceEnergy: { value: 0.45 },
     uStrataMode: { value: opts.strataMode ? 1 : 0 },
+    uActiveSubPart: { value: -1 },
+    uSubPartFocus: { value: 0 },
+    uSubPartCount: { value: 1 },
     uMaskMap: { value: opts.maskMap },
     uNormalMap: { value: opts.normalMap },
     uAccent: { value: new Color(opts.accentHex) },
@@ -99,6 +129,7 @@ export function createSiliconCoreShaderParams(opts: {
     vertexShader: PACKAGE_VERTEX_SHADER,
     fragmentShader: /* glsl */ `
       ${GLSL_LIQUID_CRYSTAL_CORE}
+      ${GLSL_SUBPART_RESPONSE}
 
       uniform float uTime;
       uniform float uHover;
@@ -110,6 +141,9 @@ export function createSiliconCoreShaderParams(opts: {
       uniform float uReducedMotion;
       uniform float uVoiceEnergy;
       uniform float uStrataMode;
+      uniform float uActiveSubPart;
+      uniform float uSubPartFocus;
+      uniform float uSubPartCount;
       uniform sampler2D uMaskMap;
       uniform sampler2D uNormalMap;
       uniform vec3 uAccent;
@@ -124,6 +158,7 @@ export function createSiliconCoreShaderParams(opts: {
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalNormal;
+      varying float vSubPartId;
 
       void main() {
         float vis = uReveal * uNodeReveal;
@@ -132,6 +167,19 @@ export function createSiliconCoreShaderParams(opts: {
           float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (h > vis / 0.35) discard;
         }
+
+        vec2 subResp = evalSubPartResponse(
+          vSubPartId,
+          uActiveSubPart,
+          uSubPartFocus,
+          uSubPartCount,
+          uTime,
+          uReducedMotion
+        );
+        float subGain = subResp.x;
+        float subMatch = subResp.y;
+        float isTagged = step(-0.25, vSubPartId);
+        float siblingDim = mix(1.0, mix(1.0, 0.46, uSubPartFocus * (1.0 - subMatch)), isTagged);
 
         float topMask = smoothstep(0.38, 0.85, abs(vLocalNormal.y));
         float sideMask = 1.0 - topMask;
@@ -160,6 +208,7 @@ export function createSiliconCoreShaderParams(opts: {
         vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
         float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
         chassisColor += mix(copperGold, uQuaternary, 0.55) * env.x * 0.16 + vec3(0.85) * bevelGlint * 0.24;
+        chassisColor *= mix(1.0, siblingDim, 0.82);
 
         float r = length(vLocalPos.xz);
         float causticPhase = (1.0 - uReducedMotion) * uTime * 2.8;
@@ -171,7 +220,10 @@ export function createSiliconCoreShaderParams(opts: {
         float sparkNode = smoothstep(0.54, 0.94, maskSample.b) * topMask;
         float sideBus = smoothstep(0.62, 0.94, abs(sin(vUv.y * 46.0))) * sideMask;
 
-        float emissiveGain = mix(1.06, 0.96, uIsLight) * (1.0 + uHover * 0.60 + uFocus * 0.28 + uBurst * 0.88);
+        float emissiveGain = mix(1.06, 0.96, uIsLight) *
+          (1.0 + uHover * 0.60 + uFocus * 0.28 + uBurst * 0.88) *
+          subGain *
+          (1.0 + subMatch * uSubPartFocus * 0.38);
         vec3 veins =
           dichroicCore * coreCell * (0.34 + 0.22 * uVoiceEnergy) * emissiveGain +
           copperGold * copperTrace * (0.58 + radialWave * 0.72 * (0.55 + 0.55 * uVoiceEnergy)) * emissiveGain +
@@ -212,6 +264,7 @@ export function createCrystalShellShaderParams(opts: {
       vertexShader: PACKAGE_VERTEX_SHADER,
       fragmentShader: /* glsl */ `
         ${GLSL_LIQUID_CRYSTAL_CORE}
+        ${GLSL_SUBPART_RESPONSE}
 
         uniform float uTime;
         uniform float uHover;
@@ -223,6 +276,9 @@ export function createCrystalShellShaderParams(opts: {
         uniform float uReducedMotion;
         uniform float uVoiceEnergy;
         uniform float uStrataMode;
+        uniform float uActiveSubPart;
+        uniform float uSubPartFocus;
+        uniform float uSubPartCount;
         uniform sampler2D uMaskMap;
         uniform sampler2D uNormalMap;
         uniform vec3 uAccent;
@@ -237,10 +293,24 @@ export function createCrystalShellShaderParams(opts: {
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
         varying vec3 vLocalNormal;
+        varying float vSubPartId;
 
         void main() {
           float vis = uReveal * uNodeReveal;
           if (vis < 0.015) discard;
+
+          vec2 subResp = evalSubPartResponse(
+            vSubPartId,
+            uActiveSubPart,
+            uSubPartFocus,
+            uSubPartCount,
+            uTime,
+            uReducedMotion
+          );
+          float subGain = subResp.x;
+          float subMatch = subResp.y;
+          float isTagged = step(-0.25, vSubPartId);
+          float siblingAlphaScale = mix(1.0, mix(1.0, 0.58, uSubPartFocus * (1.0 - subMatch)), isTagged);
 
           vec3 N = normalize(vWorldNormal);
           vec3 toCam = cameraPosition - vWorldPos;
@@ -267,7 +337,7 @@ export function createCrystalShellShaderParams(opts: {
           vec3 rimReflect = mix(normalizeAnodizedAlloy(uSecondary), normalizeAnodizedAlloy(uAccent), 0.55) *
             (fresnel * 0.52 + env.y * 0.28 + bevelGlint * 0.48 + maskSpark * 0.22);
 
-          vec3 backColor = beerTint * (0.72 + uHover * 0.22) + rimReflect * mix(1.0, 0.72, uIsLight);
+          vec3 backColor = (beerTint * (0.72 + uHover * 0.22) + rimReflect * mix(1.0, 0.72, uIsLight)) * subGain;
           float alpha = computeCrystalShellAlpha(
             env.y * 0.55,
             fresnel,
@@ -277,7 +347,7 @@ export function createCrystalShellShaderParams(opts: {
             1.0,
             uIsLight,
             vis
-          );
+          ) * siblingAlphaScale;
           if (alpha < 0.008) discard;
           gl_FragColor = vec4(backColor, alpha);
         }
@@ -294,6 +364,7 @@ export function createCrystalShellShaderParams(opts: {
     vertexShader: PACKAGE_VERTEX_SHADER,
     fragmentShader: /* glsl */ `
       ${GLSL_LIQUID_CRYSTAL_CORE}
+      ${GLSL_SUBPART_RESPONSE}
 
       uniform float uTime;
       uniform float uHover;
@@ -305,6 +376,9 @@ export function createCrystalShellShaderParams(opts: {
       uniform float uReducedMotion;
       uniform float uVoiceEnergy;
       uniform float uStrataMode;
+      uniform float uActiveSubPart;
+      uniform float uSubPartFocus;
+      uniform float uSubPartCount;
       uniform sampler2D uMaskMap;
       uniform sampler2D uNormalMap;
       uniform vec3 uAccent;
@@ -319,10 +393,24 @@ export function createCrystalShellShaderParams(opts: {
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalNormal;
+      varying float vSubPartId;
 
       void main() {
         float vis = uReveal * uNodeReveal;
         if (vis < 0.015) discard;
+
+        vec2 subResp = evalSubPartResponse(
+          vSubPartId,
+          uActiveSubPart,
+          uSubPartFocus,
+          uSubPartCount,
+          uTime,
+          uReducedMotion
+        );
+        float subGain = subResp.x;
+        float subMatch = subResp.y;
+        float isTagged = step(-0.25, vSubPartId);
+        float siblingAlphaScale = mix(1.0, mix(1.0, 0.68, uSubPartFocus * (1.0 - subMatch)), isTagged);
 
         float topMask = smoothstep(0.38, 0.85, abs(vLocalNormal.y));
         float sideMask = 1.0 - topMask;
@@ -359,7 +447,9 @@ export function createCrystalShellShaderParams(opts: {
         vec2 offG;
         vec2 offB;
         computeCauchyRefractOffsets(V, N, offR, offG, offB);
-        float dispScale = (0.032 + fresnel * 0.024 + bevelGlint * 0.018) * topMask;
+        float dispScale = (0.032 + fresnel * 0.024 + bevelGlint * 0.018) *
+          (1.0 + subMatch * uSubPartFocus * 0.48) *
+          topMask;
         float maskR = texture2D(uMaskMap, clamp(vUv + offR * dispScale, vec2(0.0), vec2(1.0))).b;
         float maskG = texture2D(uMaskMap, clamp(vUv + offG * dispScale, vec2(0.0), vec2(1.0))).g;
         float maskB = texture2D(uMaskMap, clamp(vUv + offB * dispScale, vec2(0.0), vec2(1.0))).b;
@@ -388,24 +478,25 @@ export function createCrystalShellShaderParams(opts: {
         float radialWave = pow(0.5 + 0.5 * sin(r * 12.0 - causticPhase), 4.0);
         float burstRing = exp(-pow((r - (1.0 - uBurst) * 0.9) * 6.5, 2.0)) * uBurst;
 
+        float edgeHighlightBoost = 1.0 + subMatch * uSubPartFocus * 0.55;
         // Keep flat troughs < 0.85 so only specular crests & diamond bevels trigger Bloom (> 1.05)
         vec3 specCrest = mix(alloyAccent, vec3(1.48, 1.46, 1.54), 0.72) *
-          pow(env.y, 1.4) * mix(0.62, 0.24, uIsLight);
+          pow(env.y, 1.4) * mix(0.62, 0.24, uIsLight) * edgeHighlightBoost;
         vec3 bevelFire = mix(alloyAccent, vec3(1.52, 1.48, 1.55), 0.65) *
-          bevelGlint * (0.72 + uHover * 0.48) * mix(1.0, 0.58, uIsLight);
+          bevelGlint * (0.72 + uHover * 0.48) * mix(1.0, 0.58, uIsLight) * edgeHighlightBoost;
         vec3 rimGlow = mix(dichroicCore, alloyAccent, 0.5) *
-          fresnel * (0.34 + uHover * 0.44 + uFocus * 0.16) * mix(1.0, 0.55, uIsLight);
+          fresnel * (0.34 + uHover * 0.44 + uFocus * 0.16) * mix(1.0, 0.55, uIsLight) * edgeHighlightBoost;
 
         vec3 causticTint = mix(alloyAccent, dichroicCore, 0.35);
         vec3 internalDisp =
-          cauchyCaustic * mix(causticTint, vec3(1.22), 0.45) * (0.45 + radialWave * 0.40 * uVoiceEnergy) +
-          strataDisp * mix(alloyAccent, dichroicCore, 0.42) * (0.44 + 0.32 * uVoiceEnergy);
+          (cauchyCaustic * mix(causticTint, vec3(1.22), 0.45) * (0.45 + radialWave * 0.40 * uVoiceEnergy) +
+          strataDisp * mix(alloyAccent, dichroicCore, 0.42) * (0.44 + 0.32 * uVoiceEnergy)) * subGain;
 
         vec3 troughSurface = mix(
           liquidMetal * 0.55 + beerTint * 0.52,
           beerTint * 0.85 + liquidMetal * 0.32,
           uIsLight
-        );
+        ) * mix(1.0, subGain, isTagged * 0.75);
         vec3 finalColor =
           troughSurface * (1.0 + uHover * 0.14) +
           internalDisp * mix(1.0, 0.72, uIsLight) +
@@ -423,7 +514,7 @@ export function createCrystalShellShaderParams(opts: {
           0.0,
           uIsLight,
           vis
-        );
+        ) * siblingAlphaScale;
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(finalColor, alpha);
       }
@@ -458,6 +549,9 @@ export function createDendriteTraceShaderParams(opts: {
       uIsLight: { value: opts.palette.isLight ? 1 : 0 },
       uReducedMotion: { value: 0 },
       uIsRibbonPass: { value: isRibbonPass ? 1 : 0 },
+      uActiveSubPart: { value: -1 },
+      uSubPartFocus: { value: 0 },
+      uSubPartCount: { value: 1 },
       uAccent: { value: new Color(opts.accentHex) },
       uSecondary: { value: new Color(opts.secondaryHex) },
       uPrimary: { value: new Color(opts.primaryHex ?? opts.palette.primary) },
@@ -469,12 +563,16 @@ export function createDendriteTraceShaderParams(opts: {
       uVoiceEnergy: { value: 0.8 },
     },
     vertexShader: /* glsl */ `
+      attribute float aSubPartId;
+
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
+      varying float vSubPartId;
 
       void main() {
         vUv = uv;
+        vSubPartId = aSubPartId;
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPos.xyz;
         vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -483,6 +581,7 @@ export function createDendriteTraceShaderParams(opts: {
     `,
     fragmentShader: /* glsl */ `
       ${GLSL_LIQUID_CRYSTAL_CORE}
+      ${GLSL_SUBPART_RESPONSE}
 
       uniform float uTime;
       uniform float uHover;
@@ -492,6 +591,9 @@ export function createDendriteTraceShaderParams(opts: {
       uniform float uIsLight;
       uniform float uReducedMotion;
       uniform float uIsRibbonPass;
+      uniform float uActiveSubPart;
+      uniform float uSubPartFocus;
+      uniform float uSubPartCount;
       uniform vec3 uAccent;
       uniform vec3 uSecondary;
       uniform vec3 uPrimary;
@@ -505,6 +607,7 @@ export function createDendriteTraceShaderParams(opts: {
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
+      varying float vSubPartId;
 
       void main() {
         float vis = uReveal * uNodeReveal;
@@ -513,6 +616,19 @@ export function createDendriteTraceShaderParams(opts: {
           float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (h > vis) discard;
         }
+
+        vec2 subResp = evalSubPartResponse(
+          vSubPartId,
+          uActiveSubPart,
+          uSubPartFocus,
+          uSubPartCount,
+          uTime,
+          uReducedMotion
+        );
+        float subGain = subResp.x;
+        float subMatch = subResp.y;
+        float isTagged = step(-0.25, vSubPartId);
+        float siblingAlphaScale = mix(1.0, mix(1.0, 0.62, uSubPartFocus * (1.0 - subMatch)), isTagged);
 
         vec3 N = normalize(vWorldNormal);
         vec3 toCam = cameraPosition - vWorldPos;
@@ -525,16 +641,19 @@ export function createDendriteTraceShaderParams(opts: {
         vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
         float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
 
-        float gain = mix(1.08, 0.84, uIsLight) * (1.0 + uHover * 0.58 + uBurst * 0.82);
+        float gain = mix(1.08, 0.84, uIsLight) *
+          (1.0 + uHover * 0.58 + uBurst * 0.82) *
+          subGain;
 
         // Sub-role A: Molten 22k Liquid-Gold & Copper 45° PCB Differential Traces
         if (vUv.y < 0.30) {
           vec3 goldAlloy = mix(uPrimary, vec3(0.98, 0.78, 0.38), 0.38);
           vec3 moltenGold = tintAnodizedLiquidMetal(goldAlloy, uQuaternary, env.x, env.y, fresnel, uIsLight);
-          float pulsePhase = (1.0 - uReducedMotion) * uTime * 3.8;
+          float pulsePhase = (1.0 - uReducedMotion) * uTime * (3.8 + subMatch * uSubPartFocus * 2.4);
           float tracePulse = pow(0.5 + 0.5 * sin(vUv.x * 12.0 - pulsePhase), 6.0) * uVoiceEnergy;
-          vec3 lit = moltenGold * (0.95 + uHover * 0.2) + mix(uPrimary, uAccent, 0.38) * tracePulse * 0.45 * gain;
-          lit += vec3(1.12) * bevelGlint * 0.32;
+          vec3 lit = moltenGold * (0.95 + uHover * 0.2) * subGain +
+            mix(uPrimary, uAccent, 0.38) * tracePulse * 0.45 * gain;
+          lit += vec3(1.12) * bevelGlint * 0.32 * subGain;
           gl_FragColor = vec4(lit, 1.0);
           return;
         }
@@ -544,7 +663,8 @@ export function createDendriteTraceShaderParams(opts: {
           vec3 housingBase = mix(uQuaternary * 0.75, uAccent, 0.45);
           vec3 couplerMetal = tintAnodizedLiquidMetal(housingBase, vec3(0.92, 0.95, 1.0), env.x, env.y, fresnel, uIsLight);
           float exitAperture = smoothstep(0.84, 0.98, vUv.x) + smoothstep(0.08, 0.0, abs(vUv.x - 0.5)) * 0.55;
-          vec3 lit = couplerMetal * (0.96 + uHover * 0.2) + normalizeAnodizedAlloy(uAccent) * bevelGlint * 0.55;
+          vec3 lit = couplerMetal * (0.96 + uHover * 0.2) * subGain +
+            normalizeAnodizedAlloy(uAccent) * bevelGlint * 0.55 * subGain;
           lit += mix(normalizeAnodizedAlloy(uAccent), vec3(1.32), 0.38) * exitAperture * (0.35 + uStepArrival * 0.85) * gain;
           gl_FragColor = vec4(lit, 1.0);
           return;
@@ -554,8 +674,8 @@ export function createDendriteTraceShaderParams(opts: {
         float stepCoord = vUv.x * max(1.0, uStepsPerLink);
         float stepCell = fract(stepCoord);
         float etchedStep = smoothstep(0.88, 0.98, 1.0 - abs(stepCell - 0.5) * 2.0);
-        float dPulse = abs(fract(stepCoord - uStepFrac) - 0.5);
-        float stepPulse = exp(-dPulse * dPulse * 38.0) * uVoiceEnergy;
+        float dPulse = abs(fract(stepCoord - uStepFrac * (1.0 + subMatch * uSubPartFocus * 0.35)) - 0.5);
+        float stepPulse = exp(-dPulse * dPulse * 38.0) * uVoiceEnergy * (1.0 + subMatch * uSubPartFocus * 0.55);
         float tipPrism = smoothstep(0.95, 1.0, vUv.x);
 
         vec3 alloyAccent = normalizeAnodizedAlloy(uAccent);
@@ -574,10 +694,12 @@ export function createDendriteTraceShaderParams(opts: {
           smoothstep(0.15, 0.85, cauchyEdge + env.y * 0.35),
           smoothstep(0.22, 0.92, cauchyEdge + env.x * 0.22),
           smoothstep(0.28, 0.96, cauchyEdge + env.y * 0.45)
-        ) * mix(alloyAccent, dichroicRim, 0.55) * 0.42;
+        ) * mix(alloyAccent, dichroicRim, 0.55) * 0.42 * subGain;
 
-        vec3 beerClad = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.32, fresnel, uIsLight);
-        vec3 specCrest = vec3(1.36, 1.38, 1.44) * pow(env.y, 1.3) * mix(0.65, 0.35, uIsLight);
+        vec3 beerClad = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.32, fresnel, uIsLight) *
+          mix(1.0, subGain, isTagged * 0.65);
+        vec3 specCrest = vec3(1.36, 1.38, 1.44) * pow(env.y, 1.3) * mix(0.65, 0.35, uIsLight) *
+          (1.0 + subMatch * uSubPartFocus * 0.45);
         vec3 color =
           beerClad * 0.68 +
           cauchySheen +
@@ -594,8 +716,8 @@ export function createDendriteTraceShaderParams(opts: {
           0.0,
           uIsLight,
           vis
-        );
-        alpha = clamp(max(alpha, stepPulse * 0.45 * vis), 0.0, 0.88);
+        ) * siblingAlphaScale;
+        alpha = clamp(max(alpha, stepPulse * 0.45 * vis * siblingAlphaScale), 0.0, 0.88);
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(color, alpha);
       }
@@ -1137,7 +1259,7 @@ export function createActionPotentialPacketShaderParams(
 }
 
 /**
- * 9. Structured 3D Backplane Circuit Lattice Line Shader (45°/90° Orthogonal Traces)
+ * 9. Sloped 3-Stratum Computer Motherboard & Flanking Mezzanine Trace Wall Shader
  */
 export function createBackplaneLatticeShaderParams(
   palette: ResolvedThemePalette
@@ -1146,32 +1268,37 @@ export function createBackplaneLatticeShaderParams(
     transparent: true,
     depthWrite: false,
     uniforms: {
+      uTime: { value: 0 },
       uBarPos: { value: 0 },
       uReveal: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
       uPrimary: { value: new Color(palette.primary) },
       uSecondary: { value: new Color(palette.secondary) },
+      uTertiary: { value: new Color(palette.tertiary) },
       uQuaternary: { value: new Color(palette.quaternary) },
     },
     vertexShader: /* glsl */ `
       attribute float aTraceProgress;
+      attribute float aProgress;
 
       varying float vTraceProgress;
       varying vec3 vWorldPos;
 
       void main() {
-        vTraceProgress = aTraceProgress;
+        vTraceProgress = aProgress + aTraceProgress;
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPos.xyz;
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uTime;
       uniform float uBarPos;
       uniform float uReveal;
       uniform float uIsLight;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
+      uniform vec3 uTertiary;
       uniform vec3 uQuaternary;
 
       varying float vTraceProgress;
@@ -1179,20 +1306,42 @@ export function createBackplaneLatticeShaderParams(
 
       void main() {
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(8.2, 2.2, camDist);
-        float radialFade = smoothstep(4.9, 1.4, length(vWorldPos.xz - vec2(0.0, 1.1)));
+        float distFade = smoothstep(22.0, 3.0, camDist);
+        float corridorZ = smoothstep(-4.4, -1.8, vWorldPos.z) * smoothstep(24.5, 20.5, vWorldPos.z);
+        float lateralFade = smoothstep(6.6, 3.6, abs(vWorldPos.x));
 
-        // Subtle bar-locked harmonic pulse running along structured backplane tracks
-        float wave = pow(0.5 + 0.5 * sin(vTraceProgress * 12.566 - uBarPos * 6.28318), 6.0);
-        vec3 baseTint = mix(uQuaternary, uSecondary, 0.32);
-        vec3 darkCol = mix(baseTint, mix(uSecondary, uPrimary, 0.35), wave * 0.65);
-        vec3 lightDraftInk = mix(uQuaternary, uSecondary, 0.24) * 0.52;
-        vec3 col = mix(darkCol, lightDraftInk, uIsLight);
+        // Deterministic lane hash selects emerald / amber / violet cascade channel
+        float laneHash = fract(
+          sin(floor(abs(vWorldPos.x) * 3.0) * 19.3 + floor((vWorldPos.y + 8.0) * 2.5) * 43.7) * 137.5
+        );
+        float drivePhase = uBarPos + uTime * 0.08;
+        float cycle = fract(vTraceProgress * 1.8 - drivePhase - laneHash);
+        float matrixHead = pow(cycle, 6.0);
+        float wave = max(
+          matrixHead,
+          pow(0.5 + 0.5 * sin(vTraceProgress * 12.566 - drivePhase * 6.28318 - laneHash * 6.28318), 8.0) * 0.65
+        );
 
-        float darkAlpha = (0.09 + wave * 0.14) * distFade * radialFade * uReveal;
-        float lightAlpha = (0.045 + wave * 0.035) * distFade * radialFade * uReveal;
+        vec3 emerald = mix(uTertiary, vec3(0.290, 0.871, 0.502), 0.48);
+        vec3 amber = mix(uPrimary, vec3(1.0, 0.78, 0.34), 0.36);
+        vec3 violet = mix(uSecondary, vec3(0.75, 0.42, 0.98), 0.38);
+        vec3 pulseHue = emerald;
+        if (laneHash > 0.66) pulseHue = amber;
+        else if (laneHash > 0.33) pulseHue = violet;
+
+        float siliconSheen = 0.72 + 0.28 * sin(vWorldPos.z * 1.4 + abs(vWorldPos.x) * 2.1);
+        vec3 siliconBase = mix(vec3(0.08, 0.10, 0.14), uQuaternary * 0.78, 0.55) * siliconSheen;
+        vec3 darkCol = mix(siliconBase, mix(pulseHue, vec3(1.22), matrixHead * 0.32), wave * 0.88);
+
+        vec3 lightDraftInk = mix(uQuaternary, uSecondary, 0.24) * 0.48;
+        vec3 lightPulseInk = mix(lightDraftInk, pulseHue * 0.62, wave * 0.68);
+        vec3 col = mix(darkCol, lightPulseInk, uIsLight);
+
+        float envelope = distFade * corridorZ * lateralFade * uReveal;
+        float darkAlpha = (0.12 + wave * 0.34) * envelope;
+        float lightAlpha = (0.05 + wave * 0.06) * envelope;
         float alpha = mix(darkAlpha, lightAlpha, uIsLight);
-        if (alpha < 0.006) discard;
+        if (alpha < 0.005) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -1209,12 +1358,14 @@ export function createBackplaneViaPointShaderParams(
     transparent: true,
     depthWrite: false,
     uniforms: {
+      uTime: { value: 0 },
       uBarPos: { value: 0 },
       uReveal: { value: 0 },
       uPixelRatio: { value: 1.5 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
       uQuaternary: { value: new Color(palette.quaternary) },
       uSecondary: { value: new Color(palette.secondary) },
+      uTertiary: { value: new Color(palette.tertiary) },
       uPrimary: { value: new Color(palette.primary) },
     },
     vertexShader: /* glsl */ `
@@ -1230,16 +1381,18 @@ export function createBackplaneViaPointShaderParams(
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPos.xyz;
         vec4 mv = viewMatrix * worldPos;
-        gl_PointSize = clamp((19.0 * uPixelRatio) / max(1.0, -mv.z), 2.5, 9.0);
+        gl_PointSize = clamp((20.0 * uPixelRatio) / max(1.0, -mv.z), 2.5, 9.5);
         gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uTime;
       uniform float uBarPos;
       uniform float uReveal;
       uniform float uIsLight;
       uniform vec3 uQuaternary;
       uniform vec3 uSecondary;
+      uniform vec3 uTertiary;
       uniform vec3 uPrimary;
 
       varying float vViaPhase;
@@ -1255,12 +1408,20 @@ export function createBackplaneViaPointShaderParams(
         float shape = max(outerRing * 0.85, centerPad);
 
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(7.8, 2.0, camDist);
-        float pulse = 0.65 + 0.35 * sin(uBarPos * 6.28318 + vViaPhase * 6.28318);
+        float distFade = smoothstep(20.0, 2.8, camDist);
+        float drivePhase = uBarPos + uTime * 0.08;
+        float pulse = 0.52 + 0.48 * pow(0.5 + 0.5 * sin(drivePhase * 6.28318 + vViaPhase * 6.28318), 3.0);
 
-        vec3 col = mix(uQuaternary, mix(uSecondary, uPrimary, vViaPhase * 0.5), 0.45) * mix(1.05, 0.75, uIsLight);
-        float alpha = shape * pulse * distFade * 0.42 * uReveal;
-        if (alpha < 0.01) discard;
+        vec3 emerald = mix(uTertiary, vec3(0.290, 0.871, 0.502), 0.45);
+        vec3 hue = mix(emerald, uPrimary, smoothstep(0.25, 0.65, vViaPhase));
+        hue = mix(hue, uSecondary, smoothstep(0.65, 0.95, vViaPhase));
+
+        vec3 darkCol = mix(uQuaternary * 0.82, hue * 1.18, 0.45 + 0.45 * pulse);
+        vec3 lightCol = mix(uQuaternary * 0.55, hue * 0.62, 0.45);
+        vec3 col = mix(darkCol, lightCol, uIsLight);
+
+        float alpha = shape * pulse * distFade * mix(0.54, 0.22, uIsLight) * uReveal;
+        if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
