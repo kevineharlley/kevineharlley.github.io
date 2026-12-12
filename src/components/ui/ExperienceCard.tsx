@@ -10,7 +10,6 @@ import type { WorkExperience } from "@/data/types";
 import {
   ACCENT_BG_SOFT,
   ACCENT_BORDER,
-  ACCENT_BORDER_SOFT,
   ACCENT_CHIP_BORDER,
   ACCENT_GLOW,
   ACCENT_TEXT,
@@ -34,8 +33,9 @@ export function ExperienceCard({
 
   return (
     <article
+      data-ui-surface
       data-open={isOpen ? "true" : undefined}
-      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl flex flex-col gap-3.5 text-left transition-all duration-300 w-full relative ${
+      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl flex flex-col gap-3.5 text-left transition-all duration-300 w-full relative ${
         isPrimary ? "p-5 sm:p-6 shadow-md" : "p-4 sm:p-5"
       }`}
     >
@@ -43,16 +43,16 @@ export function ExperienceCard({
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
           <div
             className={`${
-              isPrimary ? "w-13 h-13" : "w-11 h-11"
+              isPrimary ? "w-12 h-12" : "w-11 h-11"
             } rounded-full flex items-center justify-center shrink-0 border ${ACCENT_BORDER[accent]} ${ACCENT_BG_SOFT[accent]}`}
           >
             {logo ? (
               <Image
                 src={logo}
                 alt={`${company} logo`}
-                width={34}
-                height={34}
-                className="max-w-8 max-h-8 object-contain"
+                width={32}
+                height={32}
+                className="max-w-7 max-h-7 object-contain"
                 unoptimized
               />
             ) : (
@@ -60,24 +60,13 @@ export function ExperienceCard({
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h3
-                className={`font-semibold text-fg-strong ${
-                  isPrimary ? "text-base sm:text-lg" : "text-base"
-                }`}
-              >
-                {company}
-              </h3>
-              <span
-                className={`text-[10px] font-mono tracking-widest uppercase px-2 py-0.5 rounded-sm border ${
-                  isPrimary
-                    ? `${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]}`
-                    : "border-border-subtle bg-surface-inset/50 text-fg-muted"
-                }`}
-              >
-                {isPrimary ? "PRIMARY IMPACT" : "FOUNDATION"}
-              </span>
-            </div>
+            <h3
+              className={`font-semibold text-fg-strong ${
+                isPrimary ? "text-base sm:text-lg" : "text-base"
+              }`}
+            >
+              {company}
+            </h3>
             <span
               className={`${
                 isPrimary ? "text-sm sm:text-base" : "text-sm"
@@ -96,16 +85,12 @@ export function ExperienceCard({
       </div>
 
       {kpis && kpis.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label={`${company} highlights`}>
-          {kpis.map((tag) => (
-            <span
-              key={tag}
-              className={`text-[11px] font-mono tabular-telemetry px-2.5 py-0.5 rounded-full border ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]}`}
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
+        <p
+          aria-label={`${company} highlights`}
+          className={`text-xs font-mono tabular-telemetry leading-relaxed ${ACCENT_TEXT[accent]}`}
+        >
+          {kpis.join(" · ")}
+        </p>
       )}
 
       <p className="text-fg text-sm leading-relaxed">{summary}</p>

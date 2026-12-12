@@ -31,14 +31,22 @@ vec3 tintAnodizedLiquidMetal(
   float isLight
 ) {
   vec3 alloy = normalizeAnodizedAlloy(rawAccent);
-  vec3 darkTrough = vec3(0.012, 0.010, 0.020) + alloy * 0.065;
-  vec3 lightTrough = vec3(0.055, 0.062, 0.090) + alloy * 0.115;
-  vec3 trough = mix(darkTrough, lightTrough, isLight);
+  vec3 darkTrough = vec3(0.008, 0.007, 0.016) + alloy * 0.055;
+  vec3 lightNegFill = vec3(0.08, 0.10, 0.15) + alloy * 0.11;
+  vec3 trough = mix(darkTrough, lightNegFill, isLight);
 
-  vec3 molten = mix(alloy * 0.92, mix(alloy, opalSilver, 0.24) * 1.26, clamp(envLuma, 0.0, 1.0));
-  vec3 body = mix(trough, molten, smoothstep(0.04, 0.68, envLuma + fresnel * 0.38));
-  vec3 crest = mix(alloy * 1.22, vec3(1.16, 1.15, 1.20), 0.66) * whiteCrest * mix(0.88, 0.68, isLight);
-  return body + crest;
+  vec3 molten = mix(alloy * 0.72, mix(alloy, opalSilver, 0.26) * 1.12, clamp(envLuma, 0.0, 1.0));
+  vec3 body = mix(trough, molten, smoothstep(0.10, 0.74, envLuma * 0.78 + fresnel * 0.34));
+
+  // Crisp studio negative-fill band between soft reflections and specular strips in Light mode
+  float negBand = smoothstep(0.16, 0.40, envLuma) * (1.0 - smoothstep(0.56, 0.78, envLuma));
+  body = mix(body, lightNegFill, negBand * isLight * 0.72);
+  body = min(body, vec3(0.78));
+
+  vec3 crestTint = mix(alloy * 1.24, vec3(1.18, 1.16, 1.22), 0.74);
+  float crestGain = mix(1.40, 1.04, isLight);
+  vec3 crest = crestTint * pow(clamp(whiteCrest, 0.0, 1.0), 1.35) * crestGain;
+  return min(body + crest, mix(vec3(1.55), vec3(1.12), isLight));
 }
 
 float evalBevelCreaseGlint(vec3 worldNormal, float fresnel, float camDist) {
@@ -53,6 +61,65 @@ vec2 computeRefractUvOffset(vec3 V, vec3 N, float iorRatio) {
   return refr.xz;
 }
 
+void computeCauchyRefractOffsets(
+  vec3 V,
+  vec3 N,
+  out vec2 offR,
+  out vec2 offG,
+  out vec2 offB
+) {
+  vec3 nSafe = dot(N, V) < 0.0 ? -N : N;
+  offR = refract(-V, nSafe, 0.67).xz;
+  offG = refract(-V, nSafe, 0.64).xz;
+  offB = refract(-V, nSafe, 0.60).xz;
+}
+
+vec3 evalBeerLambertCrystalTint(
+  vec3 rawAccent,
+  vec3 secondaryAccent,
+  float pathDepth,
+  float fresnel,
+  float isLight
+) {
+  vec3 primaryAlloy = normalizeAnodizedAlloy(rawAccent);
+  vec3 secAlloy = normalizeAnodizedAlloy(secondaryAccent);
+  float optPath = clamp(pathDepth + fresnel * 1.35, 0.15, 2.8);
+
+  vec3 darkSigma = max(vec3(0.18), vec3(1.35) - mix(primaryAlloy, secAlloy, fresnel * 0.45) * 0.95);
+  vec3 darkTrans = exp(-darkSigma * optPath * 0.65) * mix(primaryAlloy, secAlloy, 0.32 + fresnel * 0.35) * 0.85;
+
+  vec3 mineralInk = mix(primaryAlloy * 0.56, secAlloy * 0.50, fresnel * 0.50);
+  vec3 lightSigma = max(vec3(0.25), vec3(1.65) - mineralInk * 1.15);
+  vec3 lightTrans = exp(-lightSigma * optPath * 0.85) * mix(vec3(0.90, 0.92, 0.96), mineralInk, 0.64 + fresnel * 0.32);
+  lightTrans = mix(lightTrans, mineralInk * 0.42, smoothstep(0.32, 0.90, fresnel));
+
+  return mix(darkTrans, lightTrans, isLight);
+}
+
+float computeCrystalShellAlpha(
+  float whiteCrest,
+  float fresnel,
+  float bevelGlint,
+  float troughDark,
+  float troughLight,
+  float isBackSide,
+  float isLight,
+  float vis
+) {
+  if (vis < 0.015) return -1.0;
+  float trough = mix(troughDark, troughLight, isLight);
+  float backBoost = mix(0.0, mix(0.05, 0.08, isLight), isBackSide);
+  float sharpFresnel = pow(clamp(fresnel, 0.0, 1.0), 1.35);
+  float lockMask = clamp(
+    whiteCrest * 0.92 + sharpFresnel * mix(0.84, 0.88, isLight) + bevelGlint * 0.90,
+    0.0,
+    1.0
+  );
+  float maxEdgeAlpha = mix(0.95, 0.72, isBackSide);
+  float alpha = mix(trough + backBoost, maxEdgeAlpha, lockMask);
+  return clamp(alpha * smoothstep(0.02, 0.85, vis), 0.0, 0.98);
+}
+
 float computeCrystalAlloyAlpha(
   float envLuma,
   float fresnel,
@@ -62,12 +129,14 @@ float computeCrystalAlloyAlpha(
   float vis
 ) {
   if (vis < 0.015) return -1.0;
-  float troughAlpha = mix(0.74, 0.85, isLight);
-  float metalSolid = clamp(
-    envLuma * 0.92 + fresnel * 0.86 + bevelGlint * 0.85 + internalGlow * 0.30,
+  float troughAlpha = mix(0.12, 0.20, isLight);
+  float sharpSpec = smoothstep(0.74, 1.18, envLuma);
+  float sharpFresnel = pow(clamp(fresnel, 0.0, 1.0), 1.35);
+  float lockMask = clamp(
+    sharpSpec * 0.92 + sharpFresnel * 0.88 + bevelGlint * 0.90 + internalGlow * 0.14,
     0.0,
     1.0
   );
-  return clamp(mix(troughAlpha, 1.0, metalSolid) * smoothstep(0.02, 0.85, vis), 0.0, 1.0);
+  return clamp(mix(troughAlpha, 0.96, lockMask) * smoothstep(0.02, 0.85, vis), 0.0, 0.98);
 }
 `;

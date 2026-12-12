@@ -63,10 +63,13 @@ export function Contact() {
 
   return (
     <PageSection {...SECTION_BY_ID.Contact}>
-      <div className="relative z-10 max-w-5xl mx-auto">
-        <div className="chip-card rounded-xl px-6 sm:px-8 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8 text-center lg:text-left">
+      <div className="relative z-10">
+        <div
+          data-ui-surface
+          className="pointer-events-auto chip-card rounded-xl px-6 sm:px-8 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8 text-center lg:text-left"
+        >
           <div className="space-y-3 max-w-xl mx-auto lg:mx-0">
-            <h3 className="text-2xl sm:text-3xl font-light text-primary-fg glow-primary">
+            <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-primary-fg glow-primary">
               {contactContent.heading}
             </h3>
             <p className="text-fg-muted text-sm leading-relaxed">
@@ -74,16 +77,9 @@ export function Contact() {
             </p>
 
             {contactContent.engagementTags.length > 0 && (
-              <div className="flex flex-wrap justify-center lg:justify-start gap-2 pt-1">
-                {contactContent.engagementTags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="text-[11px] font-mono tracking-wide px-2.5 py-1 rounded-full border border-border-subtle bg-surface-inset/60 text-fg"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
+              <p className="text-xs font-mono tracking-wide text-fg pt-1">
+                {contactContent.engagementTags.join(" · ")}
+              </p>
             )}
           </div>
 
@@ -126,7 +122,10 @@ export function Contact() {
           </div>
         </div>
 
-        <footer className="mt-10 pt-6 border-t border-border-subtle flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-fg-muted">
+        <footer
+          data-ui-surface
+          className="pointer-events-auto mt-10 pt-6 px-4 py-3 -mx-4 rounded-xl neural-readability-scrim border-t border-border-subtle flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-fg-muted"
+        >
           <span className="text-fg-strong font-mono">
             &copy; {COPYRIGHT_YEAR} {contactContent.copyrightName}
           </span>

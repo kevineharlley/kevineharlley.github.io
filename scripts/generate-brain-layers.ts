@@ -28,11 +28,15 @@ import {
   CHIPLET_CONTOURS,
   GYRI_CLOUD_NODES,
   INTERPOSER_CONTOURS,
-  MEDIAL_RAIL_X,
   TSV_PADS,
+  centralSulcusY,
   cloudCanopyDomeHeight,
   contourToSvgPath,
+  evalCerebellumDomeHeight,
+  evalSulcusDepth,
+  occipitalSulcusY,
   planarToPixel,
+  sylvianSulcusX,
   type BrainContourAccent,
   type ClosedBezierContour,
   type Point2D,
@@ -206,14 +210,18 @@ async function loadRegisteredCyberBrainSource(size = MAP_SIZE): Promise<{
       const innerSolid = polyA > 0.85 ? Math.max(lumGate, 0.94) : lumGate;
       const finalAlpha = Math.round(polyA * innerSolid * 255);
 
-      const glossTone = Math.pow(Math.min(1, lum * 1.18), 1.24) * rimSoftGate;
+      const sx = ((i % size) / size) * BRAIN_WORLD_SPAN - BRAIN_HALF_EXTENT;
+      const sy = BRAIN_HALF_EXTENT - (Math.floor(i / size) / size) * BRAIN_WORLD_SPAN;
+      const sulcusMod = 1.0 - 0.34 * evalSulcusDepth(sx, sy);
+
+      const glossTone = Math.pow(Math.min(1, lum * 1.18), 1.24) * rimSoftGate * sulcusMod;
       const isTracePixel = chroma > 0.18;
       rgba[i * 4] = isTracePixel ? Math.round(r * rimSoftGate) : Math.round(glossTone * 218);
       rgba[i * 4 + 1] = isTracePixel ? Math.round(g * rimSoftGate) : Math.round(glossTone * 206);
       rgba[i * 4 + 2] = isTracePixel ? Math.round(b * rimSoftGate) : Math.round(glossTone * 234);
       rgba[i * 4 + 3] = finalAlpha;
 
-      gyriLuminance[i] = lum * polyA * rimSoftGate;
+      gyriLuminance[i] = lum * polyA * rimSoftGate * sulcusMod;
       traceSignal[i] = Math.min(1, Math.max(0, (chroma * 1.45 + Math.max(0, lum - 0.52) * 0.9) * polyA * rimSoftGate));
     }
   } else {
@@ -224,8 +232,9 @@ async function loadRegisteredCyberBrainSource(size = MAP_SIZE): Promise<{
         const sx = (x / size) * BRAIN_WORLD_SPAN - BRAIN_HALF_EXTENT;
         const i = y * size + x;
         const polyA = matteAlpha[i] / 255;
+        const sulcusMod = 1.0 - 0.42 * evalSulcusDepth(sx, sy);
         const fold = 0.5 + 0.5 * Math.sin(Math.hypot(sx, sy) * 5.4 + Math.atan2(sy, Math.abs(sx) + 0.1) * 4.0);
-        const shade = Math.round((14 + fold * 42) * polyA);
+        const shade = Math.round((14 + fold * 42) * polyA * sulcusMod);
         rgba[i * 4] = shade;
         rgba[i * 4 + 1] = Math.round(shade * 1.08);
         rgba[i * 4 + 2] = Math.round(shade * 1.22);
@@ -264,18 +273,45 @@ function buildCorticalChannelRSvg(size = MAP_SIZE): string {
     );
   }
 
-  // Striated cerebellar folia ridges inside expanded nestled `brainstem-uplink`
+  // Striated cerebellar folia ridges inside tucked `cerebellum`
   const cerebellarFolia: string[] = [];
-  for (let f = 0; f < 9; f++) {
-    const sy = -3.62 - f * 0.072;
+  for (let f = 0; f < 7; f++) {
+    const sy = -3.16 - f * 0.115;
     for (const sign of [1, -1] as const) {
-      const p1 = planarToPixel(sign * 0.22, sy, size);
-      const pMid = planarToPixel(sign * 0.98, sy - 0.06, size);
-      const p2 = planarToPixel(sign * (1.66 - f * 0.075), sy - 0.03, size);
+      const p1 = planarToPixel(sign * 0.16, sy, size);
+      const pMid = planarToPixel(sign * 0.78, sy - 0.05, size);
+      const p2 = planarToPixel(sign * (1.36 - f * 0.09), sy - 0.02, size);
       cerebellarFolia.push(
         `<path d="M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${pMid[0].toFixed(1)} ${pMid[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" fill="none" stroke="#d0d0d0" stroke-width="1.35" />`
       );
     }
+  }
+
+  // Valley-hugging major anatomical sulcal veins (Central, Parieto-occipital, Sylvian)
+  const sulcalVeins: string[] = [];
+  for (const sign of [-1, 1] as const) {
+    const cPts: string[] = [];
+    const oPts: string[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const sxC = sign * (0.42 + (i / 12) * 2.20);
+      const [pxC, pyC] = planarToPixel(sxC, centralSulcusY(Math.abs(sxC)), size);
+      cPts.push(`${i === 0 ? "M" : "L"} ${pxC.toFixed(1)} ${pyC.toFixed(1)}`);
+
+      const sxO = sign * (0.32 + (i / 12) * 2.08);
+      const [pxO, pyO] = planarToPixel(sxO, occipitalSulcusY(Math.abs(sxO)), size);
+      oPts.push(`${i === 0 ? "M" : "L"} ${pxO.toFixed(1)} ${pyO.toFixed(1)}`);
+    }
+    const sPts: string[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const sy = -1.45 + (i / 10) * 2.45;
+      const [pxS, pyS] = planarToPixel(sign * sylvianSulcusX(sy), sy, size);
+      sPts.push(`${i === 0 ? "M" : "L"} ${pxS.toFixed(1)} ${pyS.toFixed(1)}`);
+    }
+    sulcalVeins.push(
+      `<path d="${cPts.join(" ")}" fill="none" stroke="#b8b8b8" stroke-width="1.7" opacity="0.65" />`,
+      `<path d="${oPts.join(" ")}" fill="none" stroke="#b8b8b8" stroke-width="1.7" opacity="0.65" />`,
+      `<path d="${sPts.join(" ")}" fill="none" stroke="#b8b8b8" stroke-width="1.7" opacity="0.65" />`
+    );
   }
 
   // Multi-weight (`2.6px` primary + `1.1px` capillary) 45°/90° PCB arteries
@@ -291,28 +327,15 @@ function buildCorticalChannelRSvg(size = MAP_SIZE): string {
     return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" />`;
   }).join("\n    ");
 
-  // Rotated 45° diamond Thalamus Core internal laser lattice
-  const [coreCx, coreCy] = planarToPixel(0, 0.04, size);
-  const diamondRings = [22, 44, 66, 86]
-    .map(
-      (rad) =>
-        `<polygon points="${coreCx.toFixed(1)},${(coreCy - rad).toFixed(1)} ${(coreCx + rad * 0.95).toFixed(1)},${coreCy.toFixed(1)} ${coreCx.toFixed(1)},${(coreCy + rad).toFixed(1)} ${(coreCx - rad * 0.95).toFixed(1)},${coreCy.toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="1.9" />`
-    )
-    .join("\n      ");
-
   const chipletClips = CHIPLET_CONTOURS.map((c) => {
-    const rim = contourToSvgPath(c.contour, size);
     const extra =
-      c.id === "hub-callosum"
-        ? `${diamondRings}\n      <line x1="${(coreCx - 85).toFixed(1)}" y1="${coreCy.toFixed(1)}" x2="${(coreCx + 85).toFixed(1)}" y2="${coreCy.toFixed(1)}" stroke="#ffffff" stroke-width="2.2" />\n      <line x1="${coreCx.toFixed(1)}" y1="${(coreCy - 88).toFixed(1)}" x2="${coreCx.toFixed(1)}" y2="${(coreCy + 88).toFixed(1)}" stroke="#ffffff" stroke-width="2.2" />`
-        : c.id === "brainstem-uplink"
-          ? cerebellarFolia.join("\n      ")
-          : outerGyriArcs.join("\n      ");
+      c.id === "cerebellum"
+        ? cerebellarFolia.join("\n      ")
+        : `${outerGyriArcs.join("\n      ")}\n      ${sulcalVeins.join("\n      ")}`;
 
     return `<g clip-path="url(#clip-${c.id})">
       ${extra}
       ${arterySvgPaths}
-      <path d="${rim}" fill="none" stroke="#cfcfcf" stroke-width="4.2" />
     </g>`;
   }).join("\n  ");
 
@@ -331,21 +354,7 @@ function buildInterposerChannelGSvg(size = MAP_SIZE): string {
   const interACon = INTERPOSER_CONTOURS.filter((c) => c.tier === "A");
   const interBCon = INTERPOSER_CONTOURS.filter((c) => c.tier === "B");
 
-  // Twin vertical medial trunk rails (`x = ±0.22`) flanking the open longitudinal fissure
-  const [railRxTopX, railTopY] = planarToPixel(MEDIAL_RAIL_X, 3.65, size);
-  const [, railCoreTopY] = planarToPixel(MEDIAL_RAIL_X, 1.08, size);
-  const [, railCoreBotY] = planarToPixel(MEDIAL_RAIL_X, -1.0, size);
-  const [, railBotY] = planarToPixel(MEDIAL_RAIL_X, -3.38, size);
-  const [railLxTopX] = planarToPixel(-MEDIAL_RAIL_X, 3.65, size);
-
-  const twinRails = [
-    `<line x1="${railRxTopX.toFixed(1)}" y1="${railTopY.toFixed(1)}" x2="${railRxTopX.toFixed(1)}" y2="${railCoreTopY.toFixed(1)}" stroke="#ffffff" stroke-width="2.6" />`,
-    `<line x1="${railRxTopX.toFixed(1)}" y1="${railCoreBotY.toFixed(1)}" x2="${railRxTopX.toFixed(1)}" y2="${railBotY.toFixed(1)}" stroke="#ffffff" stroke-width="2.6" />`,
-    `<line x1="${railLxTopX.toFixed(1)}" y1="${railTopY.toFixed(1)}" x2="${railLxTopX.toFixed(1)}" y2="${railCoreTopY.toFixed(1)}" stroke="#ffffff" stroke-width="2.6" />`,
-    `<line x1="${railLxTopX.toFixed(1)}" y1="${railCoreBotY.toFixed(1)}" x2="${railLxTopX.toFixed(1)}" y2="${railBotY.toFixed(1)}" stroke="#ffffff" stroke-width="2.6" />`,
-  ];
-
-  // Intra-hemisphere redistribution buses (strictly unilateral — never crossing sx = 0 except delicate callosal micro-bridges)
+  // Intra-hemisphere redistribution buses (strictly unilateral — never crossing sx = 0 except delicate callosal arches)
   const busPaths = ARTERY_PATHS.map((art) => {
     const d = art.points
       .map(([sx, sy], idx) => {
@@ -356,11 +365,11 @@ function buildInterposerChannelGSvg(size = MAP_SIZE): string {
     return `<path d="${d}" fill="none" stroke="#e2e2e2" stroke-width="${art.weight === "primary" ? "1.9" : "1.0"}" opacity="0.88" />`;
   }).join("\n    ");
 
-  // Fine cross-callosal micro-bridges feeding the diamond Thalamus Core
+  // Fine recessed sub-cortical cross-callosal micro-bridges inside the fusiform thalamic cleft
   const callosalBridges: string[] = [];
-  for (const sy of [-0.42, -0.14, 0.22, 0.5]) {
-    const [lx, py] = planarToPixel(-0.98, sy, size);
-    const [rx] = planarToPixel(0.98, sy, size);
+  for (const sy of [-0.46, -0.14, 0.18, 0.48]) {
+    const [lx, py] = planarToPixel(-0.78, sy, size);
+    const [rx] = planarToPixel(0.78, sy, size);
     callosalBridges.push(
       `<line x1="${lx.toFixed(1)}" y1="${py.toFixed(1)}" x2="${rx.toFixed(1)}" y2="${py.toFixed(1)}" stroke="#cfcfcf" stroke-width="1.2" opacity="0.7" />`
     );
@@ -379,23 +388,21 @@ function buildInterposerChannelGSvg(size = MAP_SIZE): string {
       ${interACon.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" />`).join("\n      ")}
     </clipPath>
   </defs>
-  ${twinRails.join("\n  ")}
   ${callosalBridges.join("\n  ")}
   <g clip-path="url(#clip-split-interposers)">
-    ${interACon.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#d4d4d4" stroke-width="3.6" />`).join("\n    ")}
-    ${interBCon.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#e4e4e4" stroke-width="1.8" stroke-dasharray="9 5" />`).join("\n    ")}
+    ${interACon.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#d4d4d4" stroke-width="2.6" />`).join("\n    ")}
+    ${interBCon.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#e4e4e4" stroke-width="1.5" stroke-dasharray="9 5" />`).join("\n    ")}
     ${busPaths}
     ${microCollars}
   </g>
 </svg>`;
 }
 
-// ── Channel B: Pinpoint `1.8px–2.8px` Synaptic Star-Sparks + Diamond Core ──
+// ── Channel B: Pinpoint `1.8px–2.8px` Synaptic Star-Sparks + Fusiform Core ─
 
 function buildPinpointSparksChannelBSvg(size = MAP_SIZE): string {
   const [coreCx, coreCy] = planarToPixel(0, 0.04, size);
 
-  // Pinpoint `1.8px–2.8px` star-sparks strictly at trace vertices (ZERO r=13.5px polka-dots!)
   const sparks = TSV_PADS.map((p) => {
     const [px, py] = planarToPixel(p.sx, p.sy, size);
     const coreR = p.isCoreVertex ? 2.7 : 2.0;
@@ -415,11 +422,8 @@ function buildPinpointSparksChannelBSvg(size = MAP_SIZE): string {
       <stop offset="100%" stop-color="#000000" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <!-- Central Diamond Thalamus Radiant Core Intensity -->
-  <polygon
-    points="${coreCx.toFixed(1)},${(coreCy - 96).toFixed(1)} ${(coreCx + 92).toFixed(1)},${coreCy.toFixed(1)} ${coreCx.toFixed(1)},${(coreCy + 96).toFixed(1)} ${(coreCx - 92).toFixed(1)},${coreCy.toFixed(1)}"
-    fill="url(#thalamusDiamondGlow)"
-  />
+  <!-- Central Fusiform Thalamus Radiant Core Intensity -->
+  <ellipse cx="${coreCx.toFixed(1)}" cy="${coreCy.toFixed(1)}" rx="38" ry="62" fill="url(#thalamusDiamondGlow)" />
   ${sparks}
 </svg>`;
 }
@@ -562,10 +566,15 @@ function buildDorsalCyberBrainHeroSvg(
   const projectContourAtY = (
     contour: ClosedBezierContour,
     wy: number,
-    domeScale = 0
+    domeScale = 0,
+    isCerebellum = false
   ): string => {
     const pts = contour.points.map(([sx, sy]) => {
-      const lift = domeScale > 0 ? cloudCanopyDomeHeight(sx, sy) * domeScale : 0;
+      const lift =
+        domeScale > 0
+          ? (isCerebellum ? evalCerebellumDomeHeight(sx, sy) : cloudCanopyDomeHeight(sx, sy)) *
+            domeScale
+          : 0;
       return project3D(sx, wy + lift, -sy);
     });
     return (
@@ -614,45 +623,35 @@ function buildDorsalCyberBrainHeroSvg(
 
   const yDieTop = 0.14;
 
-  // Sort 10 chiplets back-to-front
-  const sortedChiplets = [...CHIPLET_CONTOURS].sort(
-    (a, b) => b.centroid[1] - a.centroid[1]
-  );
+  // Render tucked cerebellum first, then overhanging left/right sculpted crystal hemispheres
+  const sortedChiplets = [...CHIPLET_CONTOURS].sort((a, b) => {
+    if (a.id === "cerebellum") return -1;
+    if (b.id === "cerebellum") return 1;
+    return b.centroid[1] - a.centroid[1];
+  });
 
   const chipletSvg = sortedChiplets
     .map((c) => {
       const hex = CRYSTAL_HEX[c.accent];
-      const lift = c.id === "brainstem-uplink" ? -0.22 : 0;
-      const basePoly = projectContourAtY(c.contour, lift - 0.14, 1.0);
-      const topPoly = projectContourAtY(c.contour, lift + yDieTop, 1.0);
-      const isCore = c.id === "hub-callosum";
+      const isCereb = c.id === "cerebellum";
+      const lift = isCereb ? -0.02 : 0;
+      const basePoly = projectContourAtY(c.contour, lift - 0.12, 1.0, isCereb);
+      const topPoly = projectContourAtY(c.contour, lift + yDieTop, 1.0, isCereb);
       return `<g>
-      <path d="${basePoly}" fill="#05060d" stroke="${hex}" stroke-opacity="0.22" stroke-width="0.9" />
-      <path d="${topPoly}" fill="${isCore ? "url(#coreDiamondFill)" : "url(#obsidianDie)"}" stroke="${hex}" stroke-opacity="${isCore ? "0.9" : "0.62"}" stroke-width="${isCore ? "1.6" : "1.15"}" />
+      <path d="${basePoly}" fill="#05060d" stroke="${hex}" stroke-opacity="0.18" stroke-width="0.7" />
+      <path d="${topPoly}" fill="url(#obsidianDie)" fill-opacity="0.78" stroke="${hex}" stroke-opacity="0.38" stroke-width="0.9" />
     </g>`;
     })
     .join("\n    ");
 
-  // Twin dome-conforming medial fissure trunk rails
-  const twinRailSvg: string[] = [];
-  for (const sign of [-1, 1] as const) {
-    const r1 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, 3.45) + 0.09, -3.45);
-    const r2 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, 1.12) + 0.09, -1.12);
-    const r3 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, -1.06) + 0.09, 1.06);
-    const r4 = project3D(sign * MEDIAL_RAIL_X, cloudCanopyDomeHeight(MEDIAL_RAIL_X, -3.35) + 0.09, 3.35);
-    twinRailSvg.push(
-      `<line x1="${r1[0].toFixed(1)}" y1="${r1[1].toFixed(1)}" x2="${r2[0].toFixed(1)}" y2="${r2[1].toFixed(1)}" stroke="#6b21a8" stroke-width="1.35" stroke-opacity="0.64" />`,
-      `<line x1="${r3[0].toFixed(1)}" y1="${r3[1].toFixed(1)}" x2="${r4[0].toFixed(1)}" y2="${r4[1].toFixed(1)}" stroke="#6b21a8" stroke-width="1.35" stroke-opacity="0.64" />`
-    );
-  }
-
-  // 45° PCB Arteries projected onto full 3D cranial dome
+  // 45° PCB Arteries projected onto full 3D cranial dome & tucked cerebellum
   const arteryLines = ARTERY_PATHS.map((art) => {
     const hex = CRYSTAL_HEX[art.accent];
     const d = art.points
       .map(([sx, sy], idx) => {
-        const yOff = sy < -3.48 ? -0.22 : 0;
-        const p = project3D(sx, yDieTop + yOff + cloudCanopyDomeHeight(sx, sy), -sy);
+        const isCerebPt = art.domainId === "occipital" && sy < -3.15 && Math.abs(sx) < 1.5;
+        const domeY = isCerebPt ? evalCerebellumDomeHeight(sx, sy) : cloudCanopyDomeHeight(sx, sy);
+        const p = project3D(sx, yDieTop + domeY, -sy);
         return `${idx === 0 ? "M" : "L"} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
       })
       .join(" ");
@@ -677,16 +676,16 @@ function buildDorsalCyberBrainHeroSvg(
     .filter(Boolean)
     .join("\n      ");
 
-  const gemSaddleY = cloudCanopyDomeHeight(0, 0.04) + 0.14;
+  const gemSaddleY = 0.38;
   const coreCenter2D = project3D(0, gemSaddleY + 0.06, -0.04);
   const gemOuter = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((k) => {
       const a = (k / 8) * Math.PI * 2;
-      const diagBoost = 1 - 0.14 * Math.abs(Math.sin(a * 2));
+      const diagBoost = 1 - 0.12 * Math.abs(Math.sin(a * 2));
       const p = project3D(
-        Math.cos(a) * 0.44 * diagBoost,
+        Math.cos(a) * 0.35 * diagBoost,
         gemSaddleY,
-        -0.04 + Math.sin(a) * 0.46 * diagBoost
+        -0.04 + Math.sin(a) * 0.54 * diagBoost
       );
       return `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
     })
@@ -694,11 +693,11 @@ function buildDorsalCyberBrainHeroSvg(
   const gemTable = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((k) => {
       const a = (k / 8) * Math.PI * 2;
-      const diagBoost = 1 - 0.14 * Math.abs(Math.sin(a * 2));
+      const diagBoost = 1 - 0.12 * Math.abs(Math.sin(a * 2));
       const p = project3D(
-        Math.cos(a) * 0.2 * diagBoost,
+        Math.cos(a) * 0.16 * diagBoost,
         gemSaddleY + 0.11,
-        -0.04 + Math.sin(a) * 0.21 * diagBoost
+        -0.04 + Math.sin(a) * 0.24 * diagBoost
       );
       return `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
     })
@@ -761,10 +760,9 @@ function buildDorsalCyberBrainHeroSvg(
     <path d="${eegPrimaryPts.join(" ")}" fill="none" stroke="url(#eegGrad)" stroke-width="2.1" />
   </g>
 
-  <!-- Stratum 0: 10 Scalloped Cortical + Brainstem Silicon Chiplets -->
+  <!-- Stratum 0: Sculpted Bi-Hemispheric Crystal Cortex & Tucked Cerebellum -->
   <g id="cyber-chiplets">
     ${chipletSvg}
-    ${twinRailSvg.join("\n    ")}
     ${arteryLines}
   </g>
 

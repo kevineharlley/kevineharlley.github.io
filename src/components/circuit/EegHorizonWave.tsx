@@ -77,12 +77,6 @@ function sampleDomainWave(
       const ripple = Math.sin(x * 32.0 - phase * 7.5) * 0.65 * rippleEnv;
       return { primary: theta + ripple, secondary: theta * 0.9 - ripple * 0.45 };
     }
-    case "cerebellum": {
-      // Precision Zero-Skew H-Tree Synchronous Clock Pulse Train
-      const clk = Math.tanh(Math.sin(x * 12.0 - phase * 3.6) * 4.0) * 0.65;
-      const feedback = Math.sin(x * 6.0 + phase * 2.4) * 0.35;
-      return { primary: clk, secondary: feedback };
-    }
     case "brainstem": {
       // 1.6T Coherent PAM4 Multi-Level Optical Carrier
       const base = Math.sin(x * 14.0 - phase * 4.8);
@@ -117,7 +111,6 @@ function resolveWaveAccents(
   switch (domain) {
     case "frontal":
     case "occipital":
-    case "cerebellum":
       return { main: palette.secondary, harmonic: palette.quaternary, core: palette.primary };
     case "parietal":
     case "hippocampus":

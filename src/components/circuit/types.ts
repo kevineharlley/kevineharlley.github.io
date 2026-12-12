@@ -56,21 +56,19 @@ export const DOMAIN_INDEX_MAP: Record<BrainDomainId, 0 | 1 | 2 | 3 | 4> = {
   hub: 4,
 };
 
-export const REGION_INDEX_MAP: Record<BrainRegionId, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
+export const REGION_INDEX_MAP: Record<BrainRegionId, 0 | 1 | 2 | 3 | 4 | 5> = {
   thalamus: 0,
-  frontal: 1,
-  parietal: 2,
+  occipital: 1,
+  frontal: 2,
   temporal: 3,
-  occipital: 4,
-  hippocampus: 5,
-  cerebellum: 6,
-  brainstem: 7,
+  hippocampus: 4,
+  brainstem: 5,
 };
 
 export const MACRO_TO_DEFAULT_REGION: Record<BrainDomainId, BrainRegionId> = {
   hub: "thalamus",
-  frontal: "frontal",
-  parietal: "parietal",
-  temporal: "temporal",
   occipital: "occipital",
+  frontal: "frontal",
+  temporal: "temporal",
+  parietal: "hippocampus",
 };

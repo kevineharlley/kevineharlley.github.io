@@ -7,12 +7,10 @@ export type BrainDomainId = "frontal" | "parietal" | "temporal" | "occipital" | 
 
 export type BrainRegionId =
   | "thalamus"
-  | "frontal"
-  | "parietal"
-  | "temporal"
   | "occipital"
+  | "frontal"
+  | "temporal"
   | "hippocampus"
-  | "cerebellum"
   | "brainstem";
 
 export type SectionFramingMode =
@@ -39,7 +37,7 @@ export interface HardwareComponentCallout {
 
 export interface BrainRegionSpec {
   id: BrainRegionId;
-  stopIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  stopIndex: 1 | 2 | 3 | 4 | 5 | 6;
   sectionId: SectionId;
   macroDomainId: BrainDomainId;
   displayTitle: string;
@@ -87,12 +85,10 @@ export interface HeroContent {
 
 export type SectionId =
   | "About"
-  | "Experience"
-  | "Competencies"
-  | "Skills"
   | "Portfolio"
+  | "Experience"
+  | "Skills"
   | "Education"
-  | "Leadership"
   | "Contact";
 
 export interface SectionMeta {
@@ -188,9 +184,18 @@ export interface AboutTextSegment {
   accent?: Accent;
 }
 
+export interface AboutOperatingMode {
+  id: string;
+  code: string;
+  title: string;
+  summary: string;
+  accent: Accent;
+}
+
 export interface AboutContent {
   leadSegments: AboutTextSegment[];
   paragraphs: string[];
+  operatingModes: readonly AboutOperatingMode[];
   headshotSrc: string;
   headshotAlt: string;
 }
@@ -252,6 +257,7 @@ export type ProjectBlueprintId =
 export interface Project {
   id: string;
   blueprintId: ProjectBlueprintId;
+  tier: "flagship" | "supporting";
   domain: ProjectDomain;
   domainLabel: string;
   code: string;

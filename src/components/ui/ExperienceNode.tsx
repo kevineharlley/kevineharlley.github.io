@@ -46,8 +46,9 @@ export function ExperienceNode({
       </div>
 
       <article
+        data-ui-surface
         data-open={isOpen ? "true" : undefined}
-        className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 flex-1 min-w-0 flex flex-col gap-3 transition-all duration-300`}
+        className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 flex-1 min-w-0 flex flex-col gap-3 transition-all duration-300`}
       >
         <div>
           <h3 className="font-semibold text-fg-strong text-base leading-snug">{title}</h3>

@@ -75,7 +75,7 @@ export const competencyPillars: readonly CompetencyPillar[] = [
     ],
     proofLinks: [
       { label: "Explore 3D RFCs", targetRegionId: "occipital" },
-      { label: "View Broadcast Ops", targetRegionId: "cerebellum" },
+      { label: "View Broadcast Ops", targetRegionId: "frontal" },
     ],
   },
   {
@@ -149,7 +149,7 @@ export const competencyPillars: readonly CompetencyPillar[] = [
       "Guided go-to-market execution and C++ tablet product delivery for Qstodian's smart-facility occupancy analytics launch.",
     ],
     proofLinks: [
-      { label: "Inspect Leadership", targetRegionId: "cerebellum" },
+      { label: "Inspect Leadership", targetRegionId: "hippocampus" },
       { label: "View Honors & M.Eng.", targetRegionId: "hippocampus" },
     ],
   },

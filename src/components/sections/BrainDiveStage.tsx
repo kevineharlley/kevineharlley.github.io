@@ -57,6 +57,7 @@ export function BrainDiveStage() {
       readingBlend: number
     ) => {
       const reduced = getReducedMotionSnapshot();
+      const heroWaveFade = 1 - Math.max(0, Math.min(1, (continuousStop - 0.5) / 0.42));
       if (!reduced) {
         // Plane 0 (0.12x) & Plane 2 (0.55x) & Plane 4.5 (1.25x) GPU compositor parallax
         if (plane0Ref.current) {
@@ -64,7 +65,7 @@ export function BrainDiveStage() {
         }
         if (plane2Ref.current) {
           plane2Ref.current.style.transform = `translate3d(0, ${(-Math.sin(pageProgress * Math.PI * 2) * 34).toFixed(2)}px, 0)`;
-          plane2Ref.current.style.opacity = `${(0.94 - readingBlend * 0.56).toFixed(3)}`;
+          plane2Ref.current.style.opacity = `${((0.94 - readingBlend * 0.56) * heroWaveFade).toFixed(3)}`;
         }
         if (plane45Ref.current) {
           plane45Ref.current.style.transform = `translate3d(0, ${(-pageProgress * 165).toFixed(2)}px, 0)`;
@@ -73,7 +74,7 @@ export function BrainDiveStage() {
         if (plane0Ref.current) plane0Ref.current.style.transform = "none";
         if (plane2Ref.current) {
           plane2Ref.current.style.transform = "none";
-          plane2Ref.current.style.opacity = "0.55";
+          plane2Ref.current.style.opacity = `${(0.55 * heroWaveFade).toFixed(3)}`;
         }
         if (plane45Ref.current) plane45Ref.current.style.transform = "none";
       }

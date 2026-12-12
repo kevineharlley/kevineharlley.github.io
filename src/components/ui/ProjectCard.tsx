@@ -37,8 +37,9 @@ export function ProjectCard({
 
   return (
     <article
+      data-ui-surface
       data-open={isOpen ? "true" : undefined}
-      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
+      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
     >
       {/* RFC Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-subtle pb-4">
@@ -63,23 +64,21 @@ export function ProjectCard({
         </span>
       </div>
 
-      <h3 className={`text-xl sm:text-2xl font-light leading-snug ${ACCENT_TEXT[accent]}`}>
+      <h3 className="text-xl sm:text-2xl font-semibold tracking-tight leading-snug text-fg-strong">
         {title}
       </h3>
 
-      {/* Problem & Constraints + Theme-Reactive System Blueprint */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-5 flex flex-col gap-4">
-          <div className="rounded-lg border border-border-subtle bg-surface-inset/35 p-4 space-y-1.5">
+      {/* Vertical Editorial Stack: 2-Up Problem & Outcome -> Full-Width System Blueprint */}
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-lg bg-surface-inset/40 p-4 space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-fg-muted">
               Problem &amp; Constraints
             </div>
             <p className="text-sm text-fg leading-relaxed">{problemConstraints}</p>
           </div>
 
-          <div
-            className={`rounded-lg border ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} p-4 space-y-1.5`}
-          >
+          <div className={`rounded-lg ${ACCENT_BG_SOFT[accent]} p-4 space-y-1.5`}>
             <div
               className={`text-[11px] font-mono uppercase tracking-[0.16em] ${ACCENT_TEXT[accent]}`}
             >
@@ -89,20 +88,14 @@ export function ProjectCard({
           </div>
         </div>
 
-        <div className="lg:col-span-7 flex flex-col gap-3">
-          <ProjectBlueprintSvg blueprintId={blueprintId} title={title} accent={accent} />
+        <ProjectBlueprintSvg blueprintId={blueprintId} title={title} accent={accent} />
 
-          <div className="flex flex-wrap gap-1.5" aria-label={`${title} technology stack`}>
-            {stack.map((item) => (
-              <span
-                key={item}
-                className="text-xs font-mono px-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-inset/45 text-fg"
-              >
-                {item}
-              </span>
-            ))}
-          </div>
-        </div>
+        <p
+          aria-label={`${title} technology stack`}
+          className="font-mono text-xs text-fg-muted leading-relaxed"
+        >
+          {stack.join(" · ")}
+        </p>
       </div>
 
       {/* Actions */}

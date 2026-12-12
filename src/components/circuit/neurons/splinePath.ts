@@ -23,7 +23,7 @@ import { seededRandom } from "../brainContours";
 import { ACCENT_INDEX_MAP } from "../types";
 import { buildTaperedTube, mergePartsWithUV } from "./neuronParts";
 
-export const MAX_STEP_RINGS = 256;
+export const MAX_STEP_RINGS = 32;
 export const MAX_PACKET_SLOTS = 256;
 
 export interface FlightCurvesSpec {
@@ -36,6 +36,8 @@ export interface CollateralAxonSpec {
   tubeGeo: BufferGeometry;
   innerCoreGeo: BufferGeometry;
   curve: CatmullRomCurve3;
+  spanRanges: readonly [number, number][];
+  spanRegionIndices: readonly number[];
   regionIndex: number;
   accentIndex: number;
   voiceTier: "collateralA" | "collateralB";
@@ -165,15 +167,15 @@ function findClosestCurveU(curve: CatmullRomCurve3, target: Vector3): number {
 }
 
 function buildMachinedStepRingGeo(): BufferGeometry {
-  // Two-part precision collar: dark sleet-metal outer sleeve (uv.y = 0.2) + recessed optical resonator band (uv.y = 0.85)
-  const sleeve = new CylinderGeometry(0.024, 0.024, 0.017, 16, 1, false);
+  // Slim precision repeater collar: dark metal sleeve (uv.y = 0.2) + narrow optical resonator band (uv.y = 0.85)
+  const sleeve = new CylinderGeometry(0.02, 0.02, 0.01, 16, 1, false);
   const sleeveUv = sleeve.getAttribute("uv");
   for (let i = 0; i < sleeveUv.count; i++) {
     sleeveUv.setY(i, 0.2);
   }
   sleeveUv.needsUpdate = true;
 
-  const band = new CylinderGeometry(0.0256, 0.0256, 0.0055, 16, 1, false);
+  const band = new CylinderGeometry(0.0212, 0.0212, 0.0036, 16, 1, false);
   const bandUv = band.getAttribute("uv");
   for (let i = 0; i < bandUv.count; i++) {
     bandUv.setY(i, 0.85);
@@ -183,12 +185,13 @@ function buildMachinedStepRingGeo(): BufferGeometry {
   return mergePartsWithUV([sleeve, band]);
 }
 
-function isNearAnyChipAnchor(x: number, z: number, minRadiusSq: number): boolean {
-  for (let i = 0; i < BRAIN_REGIONS.length; i++) {
-    const a = BRAIN_REGIONS[i].anchor3D;
-    const dx = x - a[0];
-    const dz = z - a[2];
-    if (dx * dx + dz * dz < minRadiusSq) {
+function isNearAnyChipSoma(pos: Vector3, minRadiusSq: number): boolean {
+  for (let r = 0; r < BRAIN_REGIONS.length; r++) {
+    const a = BRAIN_REGIONS[r].anchor3D;
+    const dx = pos.x - a[0];
+    const dy = pos.y - a[1];
+    const dz = pos.z - a[2];
+    if (dx * dx + dy * dy + dz * dz < minRadiusSq) {
       return true;
     }
   }
@@ -199,7 +202,8 @@ function buildStructuredBackplaneLattice(isMobile: boolean): {
   ambientLinesGeo: BufferGeometry;
   ambientNodesGeo: BufferGeometry;
 } {
-  const planes = isMobile ? [-0.62, -1.78] : [-0.58, -1.36, -2.18];
+  // Single quiet floor datum at y = -2.55 (strictly below all 6 stop packages)
+  const floorY = -2.55;
   const lineCoords: number[] = [];
   const lineProgress: number[] = [];
   const viaCoords: number[] = [];
@@ -224,107 +228,62 @@ function buildStructuredBackplaneLattice(isMobile: boolean): {
     viaPhases.push(seededRandom(seed));
   };
 
-  const keepOutSq = 0.86 * 0.86;
+  // Continuous West (-X) and East (+X) flanking 45°-octilinear bus highways (|x| ∈ [1.8, 3.2], zero chopped stubs)
+  const lanesPerSide = isMobile ? 3 : 4;
+  for (const side of [-1, 1] as const) {
+    for (let li = 0; li < lanesPerSide; li++) {
+      const baseX = side * (1.92 + li * 0.34);
+      const zStart = -2.6;
+      const zBend1 = 0.25 + li * 0.38;
+      const chamferLen = 0.28;
+      const xMid = baseX + side * chamferLen;
+      const zBend2 = 2.85 + li * 0.24;
+      const zEnd = 5.25;
 
-  for (let pi = 0; pi < planes.length; pi++) {
-    const y = planes[pi];
-    const laneCount = isMobile ? 6 : 9;
-
-    // Longitudinal 90° -> 45° -> 90° multi-lane PCB bus corridors
-    for (let li = 0; li < laneCount; li++) {
-      const laneIdx = li - (laneCount - 1) * 0.5;
-      const baseX = laneIdx * 0.72 + (pi - 1) * 0.18;
-      const zStart = -3.0 + (li % 3) * 0.35;
-      const zBend = -0.35 + ((li + pi) % 5) * 0.85;
-      const chamferLen = 0.38 + (li % 2) * 0.18;
-      const xShift = (li % 2 === 0 ? 1 : -1) * chamferLen;
-      const zEnd = 5.25 - ((li + pi) % 2) * 0.4;
-
-      const pairs = isMobile ? [0] : [-0.032, 0.032];
+      const pairs = isMobile ? [0] : [-0.028, 0.028];
       for (let pairIdx = 0; pairIdx < pairs.length; pairIdx++) {
         const off = pairs[pairIdx];
-        const x0 = baseX + off;
-        const x1 = baseX + xShift + off;
-
         const pts: [number, number][] = [
-          [x0, zStart],
-          [x0, zBend],
-          [x1, zBend + chamferLen],
-          [x1, zEnd],
+          [baseX + off, zStart],
+          [baseX + off, zBend1],
+          [xMid + off, zBend1 + chamferLen],
+          [xMid + off, zBend2],
+          [baseX + off, zBend2 + chamferLen],
+          [baseX + off, zEnd],
         ];
 
         for (let s = 0; s < pts.length - 1; s++) {
           const [sx, sz] = pts[s];
           const [ex, ez] = pts[s + 1];
-          // Subdivide each straight/45° segment cleanly and skip segments crossing chip clearance
-          const subSteps = 6;
-          for (let k = 0; k < subSteps; k++) {
-            const t0 = k / subSteps;
-            const t1 = (k + 1) / subSteps;
-            const mx = sx + (ex - sx) * ((t0 + t1) * 0.5);
-            const mz = sz + (ez - sz) * ((t0 + t1) * 0.5);
-            if (isNearAnyChipAnchor(mx, mz, keepOutSq)) continue;
-
-            const ax = sx + (ex - sx) * t0;
-            const az = sz + (ez - sz) * t0;
-            const bx = sx + (ex - sx) * t1;
-            const bz = sz + (ez - sz) * t1;
-            const prog0 = (s + t0) / (pts.length - 1);
-            const prog1 = (s + t1) / (pts.length - 1);
-            pushSeg(ax, y, az, bx, y, bz, prog0, prog1);
-          }
-
-          if (pairIdx === 0 && !isNearAnyChipAnchor(ex, ez, keepOutSq)) {
-            pushVia(ex, y, ez, pi * 71 + li * 17 + s * 5);
-          }
-        }
-      }
-    }
-
-    // Orthogonal transverse crossbar buses bridging longitudinal columns
-    const crossRows = isMobile ? 4 : 6;
-    for (let ri = 0; ri < crossRows; ri++) {
-      const baseZ = -2.2 + ri * 1.32 + pi * 0.22;
-      const xStart = -3.45 + (ri % 2) * 0.3;
-      const xBend = -0.6 + ((ri + pi) % 3) * 0.55;
-      const chamferLen = 0.34;
-      const zShift = (ri % 2 === 0 ? 1 : -1) * chamferLen;
-      const xEnd = 3.45 - ((ri + 1) % 2) * 0.3;
-
-      const pts: [number, number][] = [
-        [xStart, baseZ],
-        [xBend, baseZ],
-        [xBend + chamferLen, baseZ + zShift],
-        [xEnd, baseZ + zShift],
-      ];
-
-      for (let s = 0; s < pts.length - 1; s++) {
-        const [sx, sz] = pts[s];
-        const [ex, ez] = pts[s + 1];
-        const subSteps = 6;
-        for (let k = 0; k < subSteps; k++) {
-          const t0 = k / subSteps;
-          const t1 = (k + 1) / subSteps;
-          const mx = sx + (ex - sx) * ((t0 + t1) * 0.5);
-          const mz = sz + (ez - sz) * ((t0 + t1) * 0.5);
-          if (isNearAnyChipAnchor(mx, mz, keepOutSq)) continue;
-
           pushSeg(
-            sx + (ex - sx) * t0,
-            y,
-            sz + (ez - sz) * t0,
-            sx + (ex - sx) * t1,
-            y,
-            sz + (ez - sz) * t1,
-            (s + t0) / 3,
-            (s + t1) / 3
+            sx,
+            floorY,
+            sz,
+            ex,
+            floorY,
+            ez,
+            s / (pts.length - 1),
+            (s + 1) / (pts.length - 1)
           );
-        }
-        if (!isNearAnyChipAnchor(ex, ez, keepOutSq)) {
-          pushVia(ex, y, ez, pi * 97 + ri * 23 + s * 11);
+          if (pairIdx === 0 && s > 0 && s < pts.length - 1) {
+            pushVia(ex, floorY, ez, (side + 2) * 53 + li * 17 + s * 7);
+          }
         }
       }
     }
+  }
+
+  // Quiet outer flanking transverse tie bars linking West & East bus shoulders at Z ends
+  const crossBars: [number, number, number, number, number][] = [
+    [-3.15, -2.6, -1.92, -2.6, 1],
+    [1.92, -2.6, 3.15, -2.6, 2],
+    [-3.15, 5.25, -1.92, 5.25, 3],
+    [1.92, 5.25, 3.15, 5.25, 4],
+  ];
+  for (const [ax, az, bx, bz, seed] of crossBars) {
+    pushSeg(ax, floorY, az, bx, floorY, bz, 0.0, 1.0);
+    pushVia(ax, floorY, az, seed * 31);
+    pushVia(bx, floorY, bz, seed * 47);
   }
 
   const ambientLinesGeo = new BufferGeometry();
@@ -350,35 +309,25 @@ function buildStructuredBackplaneLattice(isMobile: boolean): {
   return { ambientLinesGeo, ambientNodesGeo };
 }
 
-function dockEndpointToChipPerimeter(
-  fromAnchor: readonly [number, number, number],
-  towardPoint: Vector3,
-  dockRadius = 0.46
+function getVentralDockPoint(
+  regionIdx: number,
+  offsetX = 0,
+  offsetY = -0.14,
+  offsetZ = 0
 ): Vector3 {
-  const origin = new Vector3(fromAnchor[0], fromAnchor[1], fromAnchor[2]);
-  const dir = towardPoint.clone().sub(origin);
-  dir.y = 0;
-  if (dir.lengthSq() > 1e-4) {
-    dir.normalize();
-  } else {
-    dir.set(0, 0, 1);
-  }
-  return origin.addScaledVector(dir, dockRadius).setY(fromAnchor[1] - 0.025);
+  const a = BRAIN_REGIONS[regionIdx].anchor3D;
+  return new Vector3(a[0] + offsetX, a[1] + offsetY, a[2] + offsetZ);
 }
 
 export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
   const { flightCamCurve, flightTargetCurve } = buildFlightCurves();
-  const axonWaypoints: Vector3[] = [new Vector3(0, 0.24, -0.04)];
+  const axonWaypoints: Vector3[] = [new Vector3(0, 0.2, -0.04)];
   const beaconMatrices: Matrix4[] = [];
 
-  for (const region of BRAIN_REGIONS) {
-    const anchor = new Vector3(
-      region.anchor3D[0],
-      region.anchor3D[1],
-      region.anchor3D[2]
-    );
-    axonWaypoints.push(anchor);
-    beaconMatrices.push(new Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z));
+  for (let i = 0; i < BRAIN_REGIONS.length; i++) {
+    const a = BRAIN_REGIONS[i].anchor3D;
+    beaconMatrices.push(new Matrix4().makeTranslation(a[0], a[1], a[2]));
+    axonWaypoints.push(getVentralDockPoint(i, 0, -0.14, 0));
   }
 
   const primaryAxonCurve = new CatmullRomCurve3(
@@ -403,7 +352,6 @@ export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
     6
   );
 
-  // Compute exact normalized arc-length intervals for the 8 inter-stop backbone spans
   const waypointUs = axonWaypoints.map((pt) =>
     findClosestCurveU(primaryAxonCurve, pt)
   );
@@ -412,91 +360,62 @@ export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
     backboneSpanRanges.push([waypointUs[i], waypointUs[i + 1]]);
   }
 
-  const collateralSpecDefs: {
+  // 2 Non-Crossing Bilateral Express Trunks:
+  //   • West (-X, collateralA): Stop 0 -> 2 -> 3 -> 5
+  //   • East (+X, collateralB): Stop 0 -> 1 -> 4 -> 5
+  const expressDefs: {
     id: string;
-    fromIdx: number;
-    toIdx: number;
-    mid: Vector3;
+    stopIndices: number[];
+    offsetX: number;
     voiceTier: "collateralA" | "collateralB";
   }[] = [
     {
-      id: "stop1-stop3",
-      fromIdx: 0,
-      toIdx: 2,
-      mid: new Vector3(-0.68, -0.72, 0.22),
+      id: "west-express",
+      stopIndices: [0, 2, 3, 5],
+      offsetX: -0.12,
       voiceTier: "collateralA",
     },
     {
-      id: "stop2-stop4",
-      fromIdx: 1,
-      toIdx: 3,
-      mid: new Vector3(-0.42, -0.88, -1.04),
-      voiceTier: "collateralB",
-    },
-    {
-      id: "stop1-stop5",
-      fromIdx: 0,
-      toIdx: 4,
-      mid: new Vector3(0.76, -0.88, 1.32),
-      voiceTier: "collateralA",
-    },
-    {
-      id: "stop4-stop6",
-      fromIdx: 3,
-      toIdx: 5,
-      mid: new Vector3(-1.82, -1.46, 0.92),
-      voiceTier: "collateralB",
-    },
-    {
-      id: "stop5-stop7",
-      fromIdx: 4,
-      toIdx: 6,
-      mid: new Vector3(1.14, -1.54, 3.32),
-      voiceTier: "collateralA",
-    },
-    {
-      id: "stop6-stop8",
-      fromIdx: 5,
-      toIdx: 7,
-      mid: new Vector3(-0.46, -1.94, 3.08),
+      id: "east-express",
+      stopIndices: [0, 1, 4, 5],
+      offsetX: 0.12,
       voiceTier: "collateralB",
     },
   ];
 
-  const collateralAxons: CollateralAxonSpec[] = collateralSpecDefs.map((def) => {
-    const startPt = dockEndpointToChipPerimeter(
-      BRAIN_REGIONS[def.fromIdx].anchor3D,
-      def.mid,
-      0.46
+  const collateralAxons: CollateralAxonSpec[] = expressDefs.map((def) => {
+    const dockPts = def.stopIndices.map((idx) =>
+      getVentralDockPoint(idx, def.offsetX, -0.14, 0)
     );
-    const endPt = dockEndpointToChipPerimeter(
-      BRAIN_REGIONS[def.toIdx].anchor3D,
-      def.mid,
-      0.46
-    );
-    const curve = new CatmullRomCurve3(
-      [startPt, def.mid, endPt],
-      false,
-      "centripetal",
-      0.5
-    );
-    const tubeGeo = new TubeGeometry(curve, isMobile ? 56 : 84, 0.011, 10, false);
+    const curve = new CatmullRomCurve3(dockPts, false, "centripetal", 0.5);
+    const tubeGeo = new TubeGeometry(curve, isMobile ? 96 : 144, 0.011, 10, false);
     const innerCoreGeo = buildOffsetCoreBundle(
       curve,
       2,
       0.0038,
       0.0024,
-      isMobile ? 48 : 72,
+      isMobile ? 80 : 120,
       6
     );
+
+    const dockUs = dockPts.map((pt) => findClosestCurveU(curve, pt));
+    const spanRanges: [number, number][] = [];
+    const spanRegionIndices: number[] = [];
+    for (let s = 0; s < dockUs.length - 1; s++) {
+      spanRanges.push([dockUs[s], dockUs[s + 1]]);
+      spanRegionIndices.push(def.stopIndices[s + 1]);
+    }
+    const endIdx = def.stopIndices[def.stopIndices.length - 1];
 
     return {
       id: def.id,
       tubeGeo,
       innerCoreGeo,
       curve,
-      regionIndex: def.toIdx,
-      accentIndex: ACCENT_INDEX_MAP[BRAIN_REGIONS[def.toIdx].accent],
+      spanRanges,
+      spanRegionIndices,
+      regionIndex: endIdx,
+      accentIndex: ACCENT_INDEX_MAP[BRAIN_REGIONS[endIdx].accent],
       voiceTier: def.voiceTier,
     };
   });
@@ -538,10 +457,12 @@ export function populateMusicalLinkageLayout(
   let ringCount = 0;
   outPacketSlots.length = 0;
 
-  const somaClearanceSq = 0.39 * 0.39;
+  const somaClearanceSq = 0.65 * 0.65;
 
-  // 1. Primary 8-span Optical Backbone (Voice: "backbone")
+  // 1. Primary Optical Backbone (Voice: "backbone")
   const backboneSteps = preset.voices.backbone.stepsPerLink;
+  const backboneMidStep = Math.floor(backboneSteps * 0.5);
+
   for (let spanIdx = 0; spanIdx < network.backboneSpanRanges.length; spanIdx++) {
     const [uStart, uEnd] = network.backboneSpanRanges[spanIdx];
     const regionIdx = Math.min(BRAIN_REGIONS.length - 1, spanIdx);
@@ -564,27 +485,18 @@ export function populateMusicalLinkageLayout(
         });
       }
 
+      // Slim coupler stations only at downbeat & mid-span repeater (<= 2 per span)
+      if (k !== 0 && k !== backboneMidStep) continue;
       if (ringCount >= MAX_STEP_RINGS) continue;
-      network.primaryAxonCurve.getPointAt(u, RING_POS);
 
-      let insideChip = false;
-      for (let r = 0; r < BRAIN_REGIONS.length; r++) {
-        const a = BRAIN_REGIONS[r].anchor3D;
-        const dx = RING_POS.x - a[0];
-        const dy = RING_POS.y - a[1];
-        const dz = RING_POS.z - a[2];
-        if (dx * dx + dy * dy + dz * dz < somaClearanceSq) {
-          insideChip = true;
-          break;
-        }
-      }
-      if (insideChip) continue;
+      network.primaryAxonCurve.getPointAt(u, RING_POS);
+      if (isNearAnyChipSoma(RING_POS, somaClearanceSq)) continue;
 
       network.primaryAxonCurve.getTangentAt(u, RING_TAN).normalize();
       RING_QUAT.setFromUnitVectors(RING_UP, RING_TAN);
       const isDownbeat = k === 0 ? 1 : 0;
-      const sc = isDownbeat ? 1.24 : 0.96;
-      RING_SCALE.set(sc, isDownbeat ? 1.35 : 1.0, sc);
+      const sc = isDownbeat ? 1.12 : 0.92;
+      RING_SCALE.set(sc, isDownbeat ? 1.2 : 0.95, sc);
       RING_MAT.compose(RING_POS, RING_QUAT, RING_SCALE);
       RING_MAT.toArray(outRingMatrices, ringCount * 16);
 
@@ -597,42 +509,52 @@ export function populateMusicalLinkageLayout(
     }
   }
 
-  // 2. 6 Collateral Conduits (Voices: "collateralA" & "collateralB")
+  // 2. 2 Bilateral Express Trunks (Voices: "collateralA" West & "collateralB" East)
   for (let ci = 0; ci < network.collateralAxons.length; ci++) {
     const col = network.collateralAxons[ci];
     const colSteps = preset.voices[col.voiceTier].stepsPerLink;
+    const colMidStep = Math.floor(colSteps * 0.5);
     const voiceId = col.voiceTier === "collateralA" ? 1 : 2;
 
-    for (let k = 0; k < colSteps; k++) {
-      const frac = k / colSteps;
-      if (outPacketSlots.length < MAX_PACKET_SLOTS) {
-        outPacketSlots.push({
-          curve: col.curve,
-          uStart: 0.02,
-          uEnd: 0.98,
-          stepIndex: k,
-          stepsPerLink: colSteps,
-          voiceTier: col.voiceTier,
-          accentIndex: col.accentIndex,
-          regionIndex: col.regionIndex,
-        });
+    for (let sIdx = 0; sIdx < col.spanRanges.length; sIdx++) {
+      const [uStart, uEnd] = col.spanRanges[sIdx];
+      const targetRegionIdx = col.spanRegionIndices[sIdx] ?? col.regionIndex;
+      const spanAccent = ACCENT_INDEX_MAP[BRAIN_REGIONS[targetRegionIdx].accent];
+
+      for (let k = 0; k < colSteps; k++) {
+        const frac = k / colSteps;
+        if (outPacketSlots.length < MAX_PACKET_SLOTS) {
+          outPacketSlots.push({
+            curve: col.curve,
+            uStart,
+            uEnd,
+            stepIndex: k,
+            stepsPerLink: colSteps,
+            voiceTier: col.voiceTier,
+            accentIndex: spanAccent,
+            regionIndex: targetRegionIdx,
+          });
+        }
+
+        // 1 slim mid-span repeater collar per express segment (clear of all chip somas)
+        if (k !== colMidStep || ringCount >= MAX_STEP_RINGS) continue;
+        const u = uStart + frac * (uEnd - uStart);
+        col.curve.getPointAt(u, RING_POS);
+        if (isNearAnyChipSoma(RING_POS, somaClearanceSq)) continue;
+
+        col.curve.getTangentAt(u, RING_TAN).normalize();
+        RING_QUAT.setFromUnitVectors(RING_UP, RING_TAN);
+        RING_SCALE.set(0.68, 0.82, 0.68);
+        RING_MAT.compose(RING_POS, RING_QUAT, RING_SCALE);
+        RING_MAT.toArray(outRingMatrices, ringCount * 16);
+
+        const metaBase = ringCount * 4;
+        outRingMeta[metaBase] = frac;
+        outRingMeta[metaBase + 1] = voiceId;
+        outRingMeta[metaBase + 2] = 0;
+        outRingMeta[metaBase + 3] = spanAccent;
+        ringCount++;
       }
-
-      if (ringCount >= MAX_STEP_RINGS || k === 0) continue; // Endpoints dock cleanly at chip couplers
-      const u = 0.02 + frac * 0.96;
-      col.curve.getPointAt(u, RING_POS);
-      col.curve.getTangentAt(u, RING_TAN).normalize();
-      RING_QUAT.setFromUnitVectors(RING_UP, RING_TAN);
-      RING_SCALE.set(0.7, 0.85, 0.7);
-      RING_MAT.compose(RING_POS, RING_QUAT, RING_SCALE);
-      RING_MAT.toArray(outRingMatrices, ringCount * 16);
-
-      const metaBase = ringCount * 4;
-      outRingMeta[metaBase] = frac;
-      outRingMeta[metaBase + 1] = voiceId;
-      outRingMeta[metaBase + 2] = 0;
-      outRingMeta[metaBase + 3] = col.accentIndex;
-      ringCount++;
     }
   }
 
@@ -653,6 +575,26 @@ function clampNum(v: number, min: number, max: number): number {
 function smoothstepNum(edge0: number, edge1: number, x: number): number {
   const t = clampNum((x - edge0) / Math.max(1e-5, edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
+}
+
+function hermiteInterp(
+  x: number,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  d0: number,
+  d1: number
+): number {
+  const h = Math.max(1e-5, x1 - x0);
+  const t = clampNum((x - x0) / h, 0, 1);
+  const t2 = t * t;
+  const omt = 1 - t;
+  const h00 = (1 + 2 * t) * omt * omt;
+  const h10 = t * omt * omt;
+  const h01 = t2 * (3 - 2 * t);
+  const h11 = t2 * (t - 1);
+  return h00 * y0 + h10 * h * d0 + h01 * y1 + h11 * h * d1;
 }
 
 export function sampleCameraPoseAtStop(
@@ -690,25 +632,27 @@ export function sampleCameraPoseAtStop(
     return;
   }
 
+  const totalStops = BRAIN_REGIONS.length;
   let curveStop = 0.48;
   if (continuousStop <= 1.0) {
     curveStop = continuousStop;
   } else {
-    const k = Math.min(8, Math.floor(continuousStop));
+    const k = Math.min(totalStops, Math.floor(continuousStop));
     const frac = continuousStop - k;
-    if (k >= 8) {
-      curveStop = 8.0;
+    if (k >= totalStops) {
+      curveStop = totalStops;
     } else if (frac <= 0.48) {
-      curveStop = k + (frac / 0.48) * 0.14;
+      // C1 cubic Hermite: gentle drift across reading body -> continuous slope at 0.48
+      curveStop = k + hermiteInterp(frac, 0, 0.48, 0, 0.22, 0.32, 0.64);
     } else {
-      curveStop = k + 0.14 + ((frac - 0.48) / 0.52) * 0.86;
+      curveStop = k + hermiteInterp(frac, 0.48, 1.0, 0.22, 1.0, 0.64, 0.32);
     }
   }
 
   const uCurve =
     curveStop <= 1.0
-      ? clampNum(((curveStop - 0.48) / 0.52) / 8, 0, 1 / 8)
-      : clampNum(curveStop / 8, 1 / 8, 1);
+      ? clampNum(((curveStop - 0.48) / 0.52) / totalStops, 0, 1 / totalStops)
+      : clampNum(curveStop / totalStops, 1 / totalStops, 1);
 
   const splinePos = curves.flightCamCurve.getPoint(uCurve);
   const splineTarget = curves.flightTargetCurve.getPoint(uCurve);
@@ -719,7 +663,7 @@ export function sampleCameraPoseAtStop(
   }
 
   if (readingBlend > 0.005) {
-    const regionIdx = clampNum(Math.round(curveStop) - 1, 0, BRAIN_REGIONS.length - 1);
+    const regionIdx = clampNum(Math.round(curveStop) - 1, 0, totalStops - 1);
     const framing: SectionFramingMode = BRAIN_REGIONS[regionIdx].framingMode;
 
     TMP_VIEW_DIR.subVectors(splineTarget, splinePos).normalize();
@@ -728,11 +672,11 @@ export function sampleCameraPoseAtStop(
 
     if (!isMobile && safeAspect >= 1.02) {
       if (framing === "split-right") {
-        splineTarget.addScaledVector(TMP_RIGHT, 0.84 * readingBlend);
-        splinePos.addScaledVector(TMP_RIGHT, 0.58 * readingBlend);
+        splineTarget.addScaledVector(TMP_RIGHT, 0.76 * readingBlend);
+        splinePos.addScaledVector(TMP_RIGHT, 0.52 * readingBlend);
       } else if (framing === "split-left") {
-        splineTarget.addScaledVector(TMP_RIGHT, -0.84 * readingBlend);
-        splinePos.addScaledVector(TMP_RIGHT, -0.58 * readingBlend);
+        splineTarget.addScaledVector(TMP_RIGHT, -0.76 * readingBlend);
+        splinePos.addScaledVector(TMP_RIGHT, -0.52 * readingBlend);
       } else if (framing === "crown-wide") {
         splineTarget.addScaledVector(TMP_UP, -0.28 * readingBlend);
         splinePos.addScaledVector(TMP_VIEW_DIR, -0.36 * readingBlend);

@@ -29,7 +29,7 @@ export function Reveal({ children, delay = 0 }: RevealProps) {
       },
       {
         threshold: 0.01,
-        rootMargin: "0px 0px -32px 0px",
+        rootMargin: "0px 0px -16px 0px",
       }
     );
 
@@ -45,8 +45,8 @@ export function Reveal({ children, delay = 0 }: RevealProps) {
       className={
         reducedMotion
           ? undefined
-          : `transition-all duration-700 ease-out ${
-              isShown ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
+          : `transition-all duration-400 ease-out ${
+              isShown ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
             }`
       }
       style={!reducedMotion && delay > 0 ? { transitionDelay: `${delay}ms` } : undefined}

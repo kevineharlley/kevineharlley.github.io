@@ -23,11 +23,4 @@ export const awards: Award[] = [
     accent: "tertiary",
     icon: FaAward,
   },
-  {
-    id: "it-associates-program",
-    title: "Information Technology Associate's Program",
-    organization: "DePauw University",
-    accent: "primary",
-    icon: FaAward,
-  },
 ];

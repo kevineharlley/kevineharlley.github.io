@@ -73,10 +73,21 @@ export function SchematicDisclosurePanel({
     <section
       id={id}
       aria-label={ariaLabel}
-      hidden={!isOpen}
-      className={`mt-3 pt-3 border-t ${ACCENT_BORDER_SOFT[accent]} rounded-lg bg-surface-inset/50 p-3.5 text-fg`}
+      aria-hidden={!isOpen}
+      inert={!isOpen ? true : undefined}
+      className={`grid transition-[grid-template-rows,opacity,margin] duration-250 ease-out motion-reduce:transition-none ${
+        isOpen
+          ? "grid-rows-[1fr] opacity-100 mt-3"
+          : "grid-rows-[0fr] opacity-0 mt-0 pointer-events-none"
+      }`}
     >
-      {children}
+      <div className="overflow-hidden">
+        <div
+          className={`pt-3 border-t ${ACCENT_BORDER_SOFT[accent]} rounded-lg bg-surface-inset/50 p-3.5 text-fg`}
+        >
+          {children}
+        </div>
+      </div>
     </section>
   );
 }

@@ -46,6 +46,7 @@ export interface BrainDiveUiSnapshot {
   hoveredHardware: HoveredHardwarePayload | null;
   inspectedPart: InspectedSchematicPart | null;
   pulseBurst: PulseBurstPayload | null;
+  inspect3dActive: boolean;
 }
 
 interface CachedStopBounds {
@@ -81,6 +82,7 @@ const SERVER_UI_SNAPSHOT: BrainDiveUiSnapshot = {
   hoveredHardware: null,
   inspectedPart: null,
   pulseBurst: null,
+  inspect3dActive: false,
 };
 
 let transientState: TransientDiveState = { ...DEFAULT_TRANSIENT };
@@ -127,6 +129,10 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
     inspectedPart:
       partial.inspectedPart !== undefined ? partial.inspectedPart : uiSnapshot.inspectedPart,
     pulseBurst: partial.pulseBurst !== undefined ? partial.pulseBurst : uiSnapshot.pulseBurst,
+    inspect3dActive:
+      partial.inspect3dActive !== undefined
+        ? partial.inspect3dActive
+        : uiSnapshot.inspect3dActive,
   };
 
   const hoverSame =
@@ -157,6 +163,7 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
     next.activeRegionId === uiSnapshot.activeRegionId &&
     next.previewRegionId === uiSnapshot.previewRegionId &&
     next.hoveredDorsalDomain === uiSnapshot.hoveredDorsalDomain &&
+    next.inspect3dActive === uiSnapshot.inspect3dActive &&
     hoverSame &&
     inspectedSame &&
     burstSame
@@ -217,14 +224,11 @@ function evaluateScroll(velocity: number): void {
   const vh = Math.max(1, window.innerHeight);
   const focalY = scrollY + vh * 0.42;
 
-  const heroRunway = Math.max(1, waypoints.heroBottom - waypoints.heroTop - vh);
-  const heroProgress = clamp(
-    waypoints.heroBottom - waypoints.heroTop > vh + 8
-      ? (scrollY - waypoints.heroTop) / heroRunway
-      : scrollY / Math.max(1, vh * 0.85),
-    0,
-    1
-  );
+  const firstStop = waypoints.stops[0];
+  const effectiveRunway = firstStop
+    ? Math.max(vh * 0.28, firstStop.transitTop - waypoints.heroTop - vh * 0.58)
+    : Math.max(vh * 0.28, waypoints.heroBottom - waypoints.heroTop - vh);
+  const heroProgress = clamp((scrollY - waypoints.heroTop) / effectiveRunway, 0, 1);
   const pageProgress = clamp(scrollY / Math.max(1, waypoints.maxScroll), 0, 1);
 
   const stops = waypoints.stops;
@@ -279,9 +283,9 @@ function evaluateScroll(velocity: number): void {
             1
           );
           continuousStop = stopNumber + tSection * 0.48;
-          // Hold crisp reading framing smoothly across the section body, easing out near the end
+          // Hold crisp reading framing steadily across the section body, easing out near the end
           readingBlend =
-            smoothstep(0.0, 0.16, tSection) * (1 - smoothstep(0.84, 1.0, tSection) * 0.65);
+            smoothstep(0.0, 0.05, tSection) * (1 - smoothstep(0.93, 1.0, tSection) * 0.65);
           activeRegionIndex = i;
           stageMode = "section";
           matched = true;
@@ -477,6 +481,16 @@ export function setInspectedSchematicPart(
   commitUiSnapshot({ inspectedPart });
 }
 
+export function setInspect3dMode(active: boolean): void {
+  wakeFrameGovernor();
+  commitUiSnapshot({ inspect3dActive: active });
+}
+
+export function toggleInspect3dMode(): void {
+  wakeFrameGovernor();
+  commitUiSnapshot({ inspect3dActive: !uiSnapshot.inspect3dActive });
+}
+
 export function triggerHardwarePulseBurst(regionId: BrainRegionId): void {
   wakeFrameGovernor();
   const prevCount = uiSnapshot.pulseBurst?.count ?? 0;
@@ -593,6 +607,10 @@ export function navigateToBrainRegion(
   const region = BRAIN_REGION_BY_ID[regionId];
   if (!region) return;
 
+  if (uiSnapshot.inspect3dActive) {
+    commitUiSnapshot({ inspect3dActive: false });
+  }
+
   const getTargetTop = (): number | null => {
     const el =
       target === "transit"
@@ -616,6 +634,10 @@ export function navigateToBrainRegion(
 
 export function navigateToDorsalCortex(): void {
   if (typeof window === "undefined") return;
+
+  if (uiSnapshot.inspect3dActive) {
+    commitUiSnapshot({ inspect3dActive: false });
+  }
 
   runScrollNavigation(
     () => 0,

@@ -45,7 +45,10 @@ export function SkillsGrid() {
   return (
     <div className="space-y-6">
       {/* 4-Domain Filter Bar */}
-      <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0">
+      <fieldset
+        data-ui-surface
+        className="pointer-events-auto inline-flex flex-wrap gap-2 border-0 p-2 -m-2 rounded-2xl neural-readability-scrim"
+      >
         <legend className="sr-only">Filter technical stack by domain</legend>
         <FilterPill
           label={skillsSectionLabels.allFilter}
@@ -70,15 +73,18 @@ export function SkillsGrid() {
         })}
       </fieldset>
 
-      {/* Vertical Domain Matrix */}
-      <div className="space-y-6">
+      {/* Editorial Top-Hairline Domain Groups */}
+      <div className="space-y-7">
         {visibleGroups.map(({ group, meta, items }) => (
           <section
             key={group}
             aria-labelledby={`tech-domain-${group}`}
-            className="rounded-xl border border-border-subtle bg-surface-inset/25 p-4 sm:p-5 space-y-4"
+            className="border-t border-border-subtle pt-5 space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 border-b border-border-subtle pb-3">
+            <div
+              data-ui-surface
+              className="pointer-events-auto inline-flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 w-full rounded-xl px-3 py-2 -mx-3 neural-readability-scrim"
+            >
               <div>
                 <h3
                   id={`tech-domain-${group}`}
@@ -99,7 +105,6 @@ export function SkillsGrid() {
                   key={tech.id}
                   icon={tech.icon}
                   name={tech.name}
-                  applicationBadge={tech.applicationBadge}
                   accent={tech.accent}
                   brandTone={tech.brandTone}
                 />
@@ -133,7 +138,7 @@ function FilterPill({
       className={`inline-flex items-center gap-2 min-h-9 px-3.5 py-1.5 rounded-full text-xs tracking-wider border font-mono transition-all duration-200 cursor-pointer ${
         active
           ? `${ACCENT_BG_SOFT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_TEXT[accent]} ${ACCENT_GLOW_TEXT[accent]} font-semibold`
-          : "bg-transparent border-border-subtle text-fg-muted hover:text-fg-strong hover:border-fg-muted/60"
+          : "bg-surface/75 backdrop-blur-md border-border-subtle text-fg-muted hover:text-fg-strong hover:border-fg-muted/60"
       }`}
     >
       <span>{label}</span>

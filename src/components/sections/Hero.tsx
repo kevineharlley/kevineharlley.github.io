@@ -20,57 +20,21 @@ import {
   useBrainDiveUi,
 } from "@/lib/brainDiveStore";
 
-interface DorsalReticleSpec {
-  domainId: BrainDomainId;
-  label: string;
-  left: string;
-  top: string;
-}
-
-const DORSAL_RETICLES: readonly DorsalReticleSpec[] = [
-  {
-    domainId: "hub",
-    label: "About",
-    left: "59%",
-    top: "43%",
-  },
-  {
-    domainId: "frontal",
-    label: "Experience",
-    left: "65%",
-    top: "27%",
-  },
-  {
-    domainId: "parietal",
-    label: "Competencies",
-    left: "49%",
-    top: "49%",
-  },
-  {
-    domainId: "temporal",
-    label: "Skills",
-    left: "47%",
-    top: "60%",
-  },
-  {
-    domainId: "occipital",
-    label: "Portfolio",
-    left: "71%",
-    top: "60%",
-  },
+const DORSAL_LOBE_ORDER: readonly BrainDomainId[] = [
+  "hub",
+  "occipital",
+  "frontal",
+  "temporal",
+  "parietal",
 ];
 
 export function Hero() {
   const { previewRegionId, hoveredDorsalDomain } = useBrainDiveUi();
-  const [heroStageIndex, setHeroStageIndex] = useState(0);
   const [uplinkEngaged, setUplinkEngaged] = useState(false);
 
   useEffect(() => {
     return subscribeTransientDive((dive) => {
-      const p = dive.heroProgress;
-      const nextStage = p < 0.34 ? 0 : p < 0.72 ? 1 : 2;
-      const nextUplink = p > 0.65;
-      setHeroStageIndex((prev) => (prev === nextStage ? prev : nextStage));
+      const nextUplink = dive.heroProgress > 0.65;
       setUplinkEngaged((prev) => (prev === nextUplink ? prev : nextUplink));
     });
   }, []);
@@ -95,69 +59,14 @@ export function Hero() {
       ? `${dorsalDomain.shortLabel} — ${dorsalDomain.label}`
       : heroContent.defaultTelemetry;
 
-  const reticlesVisible = heroStageIndex === 0;
-
   return (
     <section
       data-brain-hero
       aria-label="Hero"
-      className="relative w-full h-[135svh] motion-reduce:h-svh pointer-events-none"
+      className="relative w-full h-[105svh] motion-reduce:h-svh pointer-events-none"
     >
       <div className="sticky top-0 w-full h-svh min-h-[36rem] pt-16 pb-3 px-3 sm:px-6 md:pt-20 md:pb-6 md:px-10 flex flex-col">
         <div className="relative flex-1 w-full rounded-2xl border border-border-subtle/70">
-          {/* Subtle Interactive 3D Brain Labels */}
-          <div
-            aria-hidden={!reticlesVisible}
-            className={`pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300 ${
-              reticlesVisible ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            {DORSAL_RETICLES.map((reticle) => {
-              const domain = heroContent.domains[reticle.domainId];
-              const targetRegionId =
-                BRAIN_REGIONS.find((r) => r.sectionId === domain.targetSection)?.id ??
-                "thalamus";
-              const isHovered = hoveredDorsalDomain === reticle.domainId;
-
-              return (
-                <button
-                  key={reticle.domainId}
-                  type="button"
-                  data-ui-surface
-                  disabled={!reticlesVisible}
-                  onMouseEnter={() => setHoveredDorsalDomain(reticle.domainId)}
-                  onMouseLeave={() => setHoveredDorsalDomain(null)}
-                  onFocus={() => setHoveredDorsalDomain(reticle.domainId)}
-                  onBlur={() => setHoveredDorsalDomain(null)}
-                  onClick={() => navigateToBrainRegion(targetRegionId, "section")}
-                  aria-label={`${domain.shortLabel} — ${domain.label}`}
-                  style={{ left: reticle.left, top: reticle.top }}
-                  className={`hidden md:flex ${
-                    reticlesVisible ? "pointer-events-auto" : "pointer-events-none"
-                  } absolute -translate-x-1/2 -translate-y-1/2 group items-center gap-2 px-3 py-1.5 rounded-full bg-surface/75 backdrop-blur-md border transition-all duration-150 cursor-pointer ${
-                    isHovered
-                      ? `${ACCENT_BORDER[domain.accent]} ${ACCENT_BG_SOFT[domain.accent]} scale-105`
-                      : "border-border-subtle hover:bg-surface/90"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`w-1.5 h-1.5 rounded-full pulse-node shrink-0 ${ACCENT_BG[domain.accent]} ${ACCENT_PULSE_VAR[domain.accent]}`}
-                  />
-                  <span
-                    className={`font-mono text-[0.66rem] tracking-[0.12em] uppercase whitespace-nowrap ${
-                      isHovered
-                        ? `${ACCENT_TEXT[domain.accent]} ${ACCENT_GLOW_TEXT[domain.accent]}`
-                        : "text-fg-strong"
-                    }`}
-                  >
-                    {reticle.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
           {/* Executive Architect Identity Card & Bottom Telemetry Strip */}
           <div className="pointer-events-none relative z-10 flex flex-col justify-between w-full h-full p-3 sm:p-5 md:p-7">
             <div
@@ -179,11 +88,11 @@ export function Hero() {
                 </p>
               </div>
 
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-fg-strong">
+              <h1 className="text-2xl sm:text-3xl md:text-[clamp(2rem,3.4vw,2.85rem)] font-semibold tracking-[-0.03em] leading-[1.08] text-fg-strong">
                 {heroContent.name}
               </h1>
 
-              <p className="mt-0.5 text-xs sm:text-sm font-medium text-primary-fg">
+              <p className="mt-1 text-xs sm:text-sm font-medium text-primary-fg">
                 {heroContent.tagline}
               </p>
 
@@ -217,11 +126,11 @@ export function Hero() {
               </div>
             </div>
 
-            {/* Bottom Proof Strip & Central Scroll Prompt */}
+            {/* Bottom Proof Strip, Central Scroll Prompt & Docked 5-Region Lobe Jump Bar */}
             <div className="w-full flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] items-center md:items-end gap-3">
               <div
                 data-ui-surface
-                className="pointer-events-auto md:justify-self-start rounded-lg bg-surface/80 backdrop-blur-md border border-border-subtle px-3 py-1.5 font-mono text-[0.62rem] sm:text-[0.68rem] tracking-[0.06em] text-fg-muted flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-0.5"
+                className="order-1 md:order-1 pointer-events-auto md:justify-self-start rounded-lg bg-surface/80 backdrop-blur-md border border-border-subtle px-3 py-1.5 font-mono text-[0.62rem] sm:text-[0.68rem] tracking-[0.06em] text-fg-muted flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-0.5"
               >
                 {heroContent.proofAnchors.map((anchor, idx) => (
                   <span key={anchor} className="inline-flex items-center gap-2">
@@ -235,7 +144,7 @@ export function Hero() {
                 ))}
               </div>
 
-              <div className="justify-self-center flex flex-col items-center gap-1 -mb-3 sm:-mb-5 md:-mb-7">
+              <div className="order-3 md:order-2 justify-self-center flex flex-col items-center gap-1">
                 <span className="text-xs tracking-[0.2em] uppercase font-mono text-fg-muted">
                   {heroContent.scrollPrompt}
                 </span>
@@ -249,13 +158,52 @@ export function Hero() {
                 />
                 <span
                   aria-hidden="true"
-                  className={`block w-0.5 h-6 sm:h-8 bg-linear-to-b from-primary/80 via-secondary/60 to-transparent transition-opacity duration-200 ${
+                  className={`block w-0.5 h-5 sm:h-6 bg-linear-to-b from-primary/80 via-secondary/60 to-transparent transition-opacity duration-200 ${
                     uplinkEngaged ? "opacity-100" : "opacity-55"
                   }`}
                 />
               </div>
 
-              <div aria-hidden="true" className="hidden md:block" />
+              <nav
+                data-ui-surface
+                aria-label="Brain Lobe Quick Jump"
+                className="order-2 md:order-3 pointer-events-auto md:justify-self-end rounded-xl bg-surface/80 backdrop-blur-md border border-border-subtle p-1 flex flex-wrap lg:flex-nowrap items-center justify-center md:justify-end gap-1 max-w-full lg:max-w-none"
+              >
+                {DORSAL_LOBE_ORDER.map((domainId) => {
+                  const domain = heroContent.domains[domainId];
+                  const targetRegionId =
+                    BRAIN_REGIONS.find((r) => r.sectionId === domain.targetSection)?.id ??
+                    "thalamus";
+                  const isHovered = hoveredDorsalDomain === domainId;
+
+                  return (
+                    <button
+                      key={domainId}
+                      type="button"
+                      onMouseEnter={() => setHoveredDorsalDomain(domainId)}
+                      onMouseLeave={() => setHoveredDorsalDomain(null)}
+                      onFocus={() => setHoveredDorsalDomain(domainId)}
+                      onBlur={() => setHoveredDorsalDomain(null)}
+                      onClick={() => {
+                        setHoveredDorsalDomain(null);
+                        navigateToBrainRegion(targetRegionId, "section");
+                      }}
+                      aria-label={`${domain.shortLabel} — ${domain.label}`}
+                      className={`inline-flex items-center gap-1.5 min-h-9 px-2 lg:px-1.5 py-1 rounded-lg border font-mono text-[0.62rem] tracking-[0.08em] uppercase shrink-0 transition-colors duration-150 cursor-pointer ${
+                        isHovered
+                          ? `${ACCENT_BORDER[domain.accent]} ${ACCENT_BG_SOFT[domain.accent]} ${ACCENT_TEXT[domain.accent]} ${ACCENT_GLOW_TEXT[domain.accent]}`
+                          : "border-transparent text-fg-strong hover:border-border-subtle hover:bg-surface-inset/70"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${ACCENT_BG[domain.accent]}`}
+                      />
+                      <span className="whitespace-nowrap">{domain.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
           </div>
         </div>

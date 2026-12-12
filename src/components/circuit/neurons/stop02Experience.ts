@@ -1,104 +1,150 @@
 // Stop 02 (Experience): 2.5D CoWoS-L Dual-Reticle AI Accelerator + 8x 12-Hi HBM3e
 
 import {
-  createArchedJumpers,
   createBgaBallPerimeter,
   createChamferedPackage,
-  createHybridSiliconInterconnect,
+  createCoplanarSiliconBridges,
+  createEdgeBusManifold,
   createLocalSynapticHalo,
   createSmdCapacitorRing,
+  createVentralDockCollar,
   mergePartsWithUV,
   type BuiltStopNeuronData,
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // 1. Soma: Multi-Tier CoWoS-L Substrate + Silicon Interposer + Dual-Reticle AI Dies + NV-HBI Bridge
-  const somaGeo = mergePartsWithUV([
-    // Organic BGA carrier substrate with pin-1 fiducial notch
+  // 1. Nested Jewel Soma: Inset CoWoS-L Interposer & Dual-Reticle Dies inside Crystal Canopy
+  const somaCoreGeo = mergePartsWithUV([
     createChamferedPackage({
-      width: 1.3,
-      depth: 1.06,
-      height: 0.048,
-      cornerChamfer: 0.08,
-      pin1Chamfer: 0.06,
-      bevelSize: 0.014,
-      bevelThickness: 0.012,
+      width: 1.22,
+      depth: 0.98,
+      height: 0.034,
+      cornerChamfer: 0.07,
+      pin1Chamfer: 0.05,
+      bevelSize: 0.01,
+      bevelThickness: 0.008,
       ty: -0.045,
     }),
-    // Embedded silicon interposer
     createChamferedPackage({
-      width: 1.14,
-      depth: 0.9,
-      height: 0.032,
-      cornerChamfer: 0.045,
-      bevelSize: 0.008,
-      bevelThickness: 0.008,
-      ty: -0.008,
-    }),
-    // Dual-reticle AI compute dies + central NV-HBI interconnect bridge
-    createChamferedPackage({
-      width: 0.36,
-      depth: 0.54,
-      height: 0.068,
-      cornerChamfer: 0.028,
-      pin1Chamfer: 0.022,
-      bevelSize: 0.01,
-      bevelThickness: 0.01,
-      tx: -0.21,
-      ty: 0.042,
-      tz: 0,
-    }),
-    createChamferedPackage({
-      width: 0.36,
-      depth: 0.54,
-      height: 0.068,
-      cornerChamfer: 0.028,
-      pin1Chamfer: 0.022,
-      bevelSize: 0.01,
-      bevelThickness: 0.01,
-      tx: 0.21,
-      ty: 0.042,
-      tz: 0,
-    }),
-    createChamferedPackage({
-      width: 0.14,
-      depth: 0.42,
-      height: 0.042,
-      cornerChamfer: 0.016,
+      width: 1.06,
+      depth: 0.82,
+      height: 0.022,
+      cornerChamfer: 0.04,
       bevelSize: 0.006,
       bevelThickness: 0.006,
-      ty: 0.028,
+      ty: -0.012,
+    }),
+    createChamferedPackage({
+      width: 0.31,
+      depth: 0.48,
+      height: 0.046,
+      cornerChamfer: 0.022,
+      pin1Chamfer: 0.018,
+      bevelSize: 0.007,
+      bevelThickness: 0.007,
+      tx: -0.21,
+      ty: 0.038,
+      tz: 0,
+    }),
+    createChamferedPackage({
+      width: 0.31,
+      depth: 0.48,
+      height: 0.046,
+      cornerChamfer: 0.022,
+      pin1Chamfer: 0.018,
+      bevelSize: 0.007,
+      bevelThickness: 0.007,
+      tx: 0.21,
+      ty: 0.038,
+      tz: 0,
+    }),
+    createChamferedPackage({
+      width: 0.12,
+      depth: 0.38,
+      height: 0.028,
+      cornerChamfer: 0.014,
+      bevelSize: 0.005,
+      bevelThickness: 0.005,
+      ty: 0.024,
     }),
   ]);
 
-  // 2. Memory: 8 Chamfered 12-Hi HBM3e Memory Stacks + Micro-Base Pedestals + Signal Jumpers
-  const hbmParts = [];
+  const somaShellGeo = mergePartsWithUV([
+    createChamferedPackage({
+      width: 1.3,
+      depth: 1.06,
+      height: 0.064,
+      cornerChamfer: 0.08,
+      pin1Chamfer: 0.06,
+      bevelSize: 0.018,
+      bevelThickness: 0.016,
+      ty: -0.042,
+    }),
+    createChamferedPackage({
+      width: 0.37,
+      depth: 0.54,
+      height: 0.082,
+      cornerChamfer: 0.032,
+      pin1Chamfer: 0.024,
+      bevelSize: 0.014,
+      bevelThickness: 0.014,
+      tx: -0.21,
+      ty: 0.046,
+      tz: 0,
+    }),
+    createChamferedPackage({
+      width: 0.37,
+      depth: 0.54,
+      height: 0.082,
+      cornerChamfer: 0.032,
+      pin1Chamfer: 0.024,
+      bevelSize: 0.014,
+      bevelThickness: 0.014,
+      tx: 0.21,
+      ty: 0.046,
+      tz: 0,
+    }),
+  ]);
+
+  // 2. Memory: 8 Inset 12-Hi HBM3e DRAM Cores inside Beveled Crystal Caps
+  const hbmCoreParts = [];
+  const hbmShellParts = [];
   for (const sx of [-0.48, 0.48] as const) {
     for (let i = 0; i < 4; i++) {
       const sz = -0.3 + i * 0.2;
-      // Logic base die pedestal
-      hbmParts.push(
+      hbmCoreParts.push(
         createChamferedPackage({
-          width: 0.135,
-          depth: 0.155,
-          height: 0.026,
-          cornerChamfer: 0.015,
-          bevelSize: 0.005,
+          width: 0.13,
+          depth: 0.15,
+          height: 0.022,
+          cornerChamfer: 0.014,
+          bevelSize: 0.004,
           bevelThickness: 0.004,
           tx: sx,
-          ty: 0.02,
+          ty: 0.018,
+          tz: sz,
+        }),
+        createChamferedPackage({
+          width: 0.084,
+          depth: 0.106,
+          height: 0.118,
+          cornerChamfer: 0.01,
+          bevelSize: 0.005,
+          bevelThickness: 0.005,
+          uvMode: "strata-side",
+          tx: sx,
+          ty: 0.1,
           tz: sz,
         })
       );
-      // 12-Hi DRAM cube stack (`strata-side` UV for crisp horizontal wafer layers)
-      hbmParts.push(
+      hbmShellParts.push(
         createChamferedPackage({
-          width: 0.112,
-          depth: 0.136,
-          height: 0.145,
-          cornerChamfer: 0.012,
-          bevelSize: 0.006,
-          bevelThickness: 0.006,
+          width: 0.122,
+          depth: 0.144,
+          height: 0.156,
+          cornerChamfer: 0.014,
+          bevelSize: 0.01,
+          bevelThickness: 0.01,
           uvMode: "strata-side",
           tx: sx,
           ty: 0.105,
@@ -107,28 +153,39 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       );
     }
   }
-  hbmParts.push(
-    ...createArchedJumpers([
-      { from: [-0.42, 0.04, -0.2], to: [-0.36, 0.05, -0.2], archH: 0.04, radius: 0.006 },
-      { from: [-0.42, 0.04, 0.2], to: [-0.36, 0.05, 0.2], archH: 0.04, radius: 0.006 },
-      { from: [0.42, 0.04, -0.2], to: [0.36, 0.05, -0.2], archH: 0.04, radius: 0.006 },
-      { from: [0.42, 0.04, 0.2], to: [0.36, 0.05, 0.2], archH: 0.04, radius: 0.006 },
-    ])
-  );
-  const memoryGeo = mergePartsWithUV(hbmParts);
+  const memoryCoreGeo = mergePartsWithUV(hbmCoreParts);
+  const memoryShellGeo = mergePartsWithUV(hbmShellParts);
 
-  // 3. Hybrid 45° Copper-to-Optical Interconnect Bus
-  const dendriteGeo = createHybridSiliconInterconnect({
-    ports: 8,
-    innerR: 0.56,
-    outerR: 1.14,
+  // 3. North/South Shoreline Dual-Bank Manifolds (clearing East/West HBM3e banks)
+  const { busGeo, ribbonGeo } = createEdgeBusManifold({
+    banks: [
+      { angle: -0.24, traceStartR: 0.34, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4 },
+      { angle: 0.24, traceStartR: 0.34, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4 },
+      { angle: Math.PI - 0.24, traceStartR: 0.34, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4 },
+      { angle: Math.PI + 0.24, traceStartR: 0.34, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4 },
+    ],
     baseY: -0.032,
-    seedOffset: 202,
-    strandsPerPort: 3,
-    spreadY: 0.12,
+    dropY: 0.085,
+    landingRingSides: 4,
+    landingWidth: 1.88,
+    landingDepth: 2.12,
   });
 
-  // 136 SMD decoupling capacitors framing top/bottom edges & HBM perimeter + 96 BGA balls
+  // Coplanar NV-HBI + HBM-to-Reticle Silicon Bridges
+  const coplanarBridges = createCoplanarSiliconBridges([
+    { x: 0, z: 0, width: 0.11, depth: 0.36, y: 0.042 },
+    { x: -0.39, z: -0.2, width: 0.085, depth: 0.075, y: 0.014 },
+    { x: -0.39, z: 0.2, width: 0.085, depth: 0.075, y: 0.014 },
+    { x: 0.39, z: -0.2, width: 0.085, depth: 0.075, y: 0.014 },
+    { x: 0.39, z: 0.2, width: 0.085, depth: 0.075, y: 0.014 },
+  ]);
+
+  const dendriteBusGeo = mergePartsWithUV([
+    busGeo,
+    ...coplanarBridges,
+    createVentralDockCollar({ substrateBottomY: -0.068 }),
+  ]);
+
   const smdMatrices = [
     ...createSmdCapacitorRing(0.42, 0.36, 0.014, 12, 4, 2),
     ...createSmdCapacitorRing(0.59, 0.47, -0.015, 10, 6, 1),
@@ -138,9 +195,12 @@ export function buildStopNeuron(): BuiltStopNeuronData {
 
   return {
     textureFamily: "cowos-accelerator",
-    somaGeo,
-    memoryGeo,
-    dendriteGeo,
+    somaCoreGeo,
+    somaShellGeo,
+    memoryCoreGeo,
+    memoryShellGeo,
+    dendriteBusGeo,
+    dendriteRibbonGeo: ribbonGeo,
     smdMatrices,
     bgaMatrices,
     haloPointsGeo,

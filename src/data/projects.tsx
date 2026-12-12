@@ -13,6 +13,7 @@ export const projects: Project[] = [
   {
     id: "hafele-cto",
     blueprintId: "hafele-cto",
+    tier: "flagship",
     domain: "enterprise-cloud",
     domainLabel: "ENTERPRISE & CLOUD",
     code: "RFC-01 // CTO",
@@ -20,20 +21,21 @@ export const projects: Project[] = [
     contextTag: "Häfele · Enterprise Configuration Architecture",
     headlineMetric: "$20M+ CTO · >88% Cost Cut · <6 mo Recovery",
     problemConstraints:
-      "Legacy Configure-to-Order systems were decommissioned and sanitized after a global cyber-attack while fragmented regional tools inflated licensing overhead and risked variant accuracy across 3,000+ users.",
+      "After a global cyber-attack forced decommissioning of legacy systems, regional CPQ tools remained fragmented—inflating licensing costs and risking variant accuracy across 3,000+ users.",
     decisions: [
-      "Partnered with IT, external security consultants, and business stakeholders to rebuild and harden Configure One CPQ and SAP Variant Article workflows under strict recovery timelines.",
-      "Engineered custom JavaScript, HTML, and CSS extensions inside Configure One CPQ alongside reusable rule templates to shorten product launch cycles.",
-      "Unified fragmented configuration workflows onto a single global configuration platform strategy spanning multiple regions and product lines.",
+      "Partnered with IT, external security consultants, and manufacturing stakeholders to rebuild hardened Configure One CPQ and SAP Variant Article workflows from clean infrastructure.",
+      "Engineered custom JavaScript, HTML, and CSS extensions alongside reusable rule templates to decouple product launches from bespoke engineering cycles.",
+      "Consolidated regional variant catalogs onto a unified global configuration architecture spanning multiple business units.",
     ],
     outcome:
-      "Restored mission-critical CTO operations in under 6 months, consolidated global systems for >88% annual cost savings, and sustained >90% configuration accuracy across $20M+ in annual sales.",
+      "Restored mission-critical CTO operations in under 6 months, cut annual platform costs by >88%, and sustained >90% configuration accuracy across $20M+ in annual sales.",
     stack: ["Configure One CPQ", "SAP Variant Article", "JavaScript", "HTML5", "CSS3", "Enterprise Security"],
     accent: "secondary",
   },
   {
     id: "deloitte-erp",
     blueprintId: "deloitte-erp",
+    tier: "flagship",
     domain: "enterprise-cloud",
     domainLabel: "ENTERPRISE & CLOUD",
     code: "RFC-02 // ERP",
@@ -41,20 +43,21 @@ export const projects: Project[] = [
     contextTag: "Deloitte · Solutions Engineering Delivery",
     headlineMetric: "2× $5M+ Programs · 600+ User Stories",
     problemConstraints:
-      "Multi-region enterprise ERP and CPQ transformations required unifying disparate pricing rules, reporting schemas, and offshore engineering delivery across complex global stakeholder groups.",
+      "Multi-region Oracle CPQ and Salesforce transformations required unifying disparate pricing rules, reporting schemas, and offshore engineering velocity without losing stakeholder alignment.",
     decisions: [
-      "Mapped current-state and future-state business process flows, use cases, and system interaction diagrams across Oracle CPQ and Salesforce implementations.",
-      "Led the Reporting & Analytics workstream, aligning KPI definitions, data requirements, and sprint priorities with client leadership.",
-      "Managed a 600+ user story Agile backlog and coordinated functional, integration, and UAT execution across 100+ features with offshore teams.",
+      "Architected current-state and future-state process flows, system interaction diagrams, and pricing logic specifications from discovery through hypercare.",
+      "Led the Reporting & Analytics workstream, aligning executive KPI schemas and sprint priorities across global business units.",
+      "Governed a 600+ story Agile backlog and coordinated integration and UAT sign-off across 100+ features with distributed engineering teams.",
     ],
     outcome:
-      "Delivered two $5M+ global ERP/CPQ programs from early discovery through deployment and hypercare with executive-verified sprint demos.",
+      "Delivered two $5M+ global ERP/CPQ programs into production hypercare with executive-verified reporting and zero-surprise sprint launches.",
     stack: ["Oracle CPQ", "Salesforce", "Agile Delivery", "Reporting & Analytics", "UAT", "Process Architecture"],
     accent: "tertiary",
   },
   {
     id: "google-xls",
     blueprintId: "google-xls",
+    tier: "flagship",
     domain: "silicon-signals",
     domainLabel: "SILICON & SIGNALS",
     code: "RFC-03 // HLS",
@@ -78,6 +81,7 @@ export const projects: Project[] = [
   {
     id: "depauw-eeg",
     blueprintId: "depauw-eeg",
+    tier: "flagship",
     domain: "silicon-signals",
     domainLabel: "SILICON & SIGNALS",
     code: "RFC-04 // EEG",
@@ -99,6 +103,7 @@ export const projects: Project[] = [
   {
     id: "brain-silicon",
     blueprintId: "brain-silicon",
+    tier: "flagship",
     domain: "web-spatial",
     domainLabel: "WEB & SPATIAL",
     code: "RFC-05 // 3D",
@@ -122,6 +127,7 @@ export const projects: Project[] = [
   {
     id: "qstodian-iot",
     blueprintId: "qstodian-iot",
+    tier: "supporting",
     domain: "web-spatial",
     domainLabel: "WEB & SPATIAL",
     code: "RFC-06 // IOT",
@@ -145,6 +151,7 @@ export const projects: Project[] = [
   {
     id: "depauw-vendor",
     blueprintId: "depauw-vendor",
+    tier: "supporting",
     domain: "enterprise-cloud",
     domainLabel: "ENTERPRISE & CLOUD",
     code: "RFC-07 // OPS",
@@ -168,6 +175,7 @@ export const projects: Project[] = [
   {
     id: "ai-energy",
     blueprintId: "ai-energy",
+    tier: "supporting",
     domain: "web-spatial",
     domainLabel: "WEB & SPATIAL",
     code: "RFC-08 // WEB",

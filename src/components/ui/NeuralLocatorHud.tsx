@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  FiChevronUp,
+  FiChevronDown,
   FiMusic,
   FiRotateCcw,
   FiSkipForward,
@@ -16,7 +16,6 @@ import {
   ACCENT_BG_SOFT,
   ACCENT_BORDER,
   ACCENT_CHIP_BORDER,
-  ACCENT_GLOW_TEXT,
   ACCENT_TEXT,
 } from "@/lib/accent";
 import { initSymphonyAudioBridge } from "@/lib/symphonyAudio";
@@ -36,7 +35,7 @@ export function NeuralLocatorHud() {
   const isGovernorActive = useFrameGovernor();
   const [open, setOpen] = useState(false);
 
-  const containerRef = useRef<HTMLElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const barBackboneRef = useRef<HTMLSpanElement>(null);
   const barCollateralRef = useRef<HTMLSpanElement>(null);
@@ -45,7 +44,7 @@ export function NeuralLocatorHud() {
   const preset = SYMPHONY_PRESET_BY_ID[presetId];
   const effectiveBpm = Math.round(preset.baseBpm * tempoMultiplier);
 
-  // Connect Web Audio synthesizer bridge cleanly while HUD is mounted
+  // Connect Web Audio synthesizer bridge persistently while Navbar/HUD is mounted
   useEffect(() => {
     return initSymphonyAudioBridge();
   }, []);
@@ -162,34 +161,127 @@ export function NeuralLocatorHud() {
   };
 
   return (
-    <aside
-      ref={containerRef}
-      data-ui-surface
-      aria-label="Symphony and Polyrhythm Controls"
-      className="fixed bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-40 flex flex-col items-end gap-2 pointer-events-auto"
-    >
+    <div ref={containerRef} data-ui-surface className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-controls="axon-signal-clock-drawer"
+        aria-label={`Axon and EEG Signal Clock (${preset.shortTitle}, ${audioEnabled ? "audio on" : "muted"})`}
+        className={`inline-flex items-center justify-center gap-1.5 min-h-9 min-w-9 px-2.5 rounded border font-mono text-[0.66rem] tracking-[0.12em] uppercase transition-colors duration-150 cursor-pointer ${
+          audioEnabled || open
+            ? `${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`
+            : "border-border-subtle bg-surface-inset/70 text-fg-strong hover:border-primary"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="flex items-end gap-0.5 h-3.5 shrink-0"
+        >
+          <span
+            ref={barBackboneRef}
+            className="w-0.5 h-3 rounded-full bg-primary origin-bottom"
+          />
+          <span
+            ref={barCollateralRef}
+            className="w-0.5 h-3 rounded-full bg-secondary origin-bottom"
+          />
+          <span
+            ref={barDendriteRef}
+            className="w-0.5 h-3 rounded-full bg-tertiary origin-bottom"
+          />
+        </span>
+        <span className="hidden sm:inline">Signal</span>
+        <FiChevronDown
+          aria-hidden="true"
+          className={`w-3 h-3 text-fg-muted transition-transform duration-150 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
       {open && (
         <dialog
           open
-          aria-label="Select Symphony or Polyrhythm Score"
-          className={`static m-0 chip-card ${ACCENT_CHIP_BORDER[preset.accent]} w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl p-3.5 sm:p-4 shadow-2xl text-fg`}
+          id="axon-signal-clock-drawer"
+          aria-label="Axon and EEG Signal Clock"
+          className="fixed top-14 right-3 left-auto sm:absolute sm:top-full sm:right-0 sm:left-auto sm:mt-2 m-0 p-0 border-0 bg-transparent z-50 w-[min(22rem,calc(100vw-1.5rem))]"
         >
-          <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-border-subtle">
-            <div className="flex items-center gap-2">
-              <FiMusic
-                aria-hidden="true"
-                className={`w-3.5 h-3.5 ${ACCENT_TEXT[preset.accent]}`}
-              />
-              <span className="font-mono text-[0.68rem] tracking-[0.14em] uppercase text-fg-strong">
-                Waveguide Score
+          <div
+            className={`chip-card ${ACCENT_CHIP_BORDER[preset.accent]} rounded-2xl p-3.5 sm:p-4 shadow-2xl text-fg max-h-[calc(100svh-5rem)] overflow-y-auto`}
+          >
+            <div className="pb-3 mb-3 border-b border-border-subtle space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <FiMusic
+                    aria-hidden="true"
+                    className={`w-3.5 h-3.5 shrink-0 ${ACCENT_TEXT[preset.accent]}`}
+                  />
+                  <span className="font-mono text-[0.68rem] tracking-[0.12em] uppercase text-fg-strong truncate">
+                    Axon &amp; EEG Signal Clock
+                  </span>
+                </div>
+                <p className="mt-1 text-[0.7rem] text-fg-muted leading-snug">
+                  Audio-reactive 3D pulse clock — unmute to hear
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-[0.62rem] tracking-[0.08em] text-fg-muted tabular-telemetry pt-0.5">
+                {effectiveBpm} BPM
               </span>
             </div>
-            <span className="font-mono text-[0.62rem] tracking-[0.08em] text-fg-muted tabular-telemetry">
-              {effectiveBpm} BPM
-            </span>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className={`block text-xs font-semibold truncate ${ACCENT_TEXT[preset.accent]}`}>
+                  {preset.shortTitle}
+                </span>
+                <span className="block font-mono text-[0.6rem] tracking-[0.08em] uppercase text-fg-muted">
+                  {preset.meterBadge}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => cycleSymphonyPreset(1)}
+                  aria-label="Next signal score"
+                  title="Next score"
+                  className="inline-flex items-center justify-center min-h-9 min-w-9 px-2.5 rounded-lg border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors duration-150 cursor-pointer"
+                >
+                  <FiSkipForward aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleSymphonyAudio()}
+                  aria-pressed={audioEnabled}
+                  aria-label={audioEnabled ? "Mute signal audio" : "Unmute signal audio"}
+                  title={audioEnabled ? "Mute audio" : "Unmute audio"}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-9 min-w-9 px-2.5 rounded-lg border font-mono text-[0.62rem] tracking-[0.08em] uppercase transition-colors duration-150 cursor-pointer ${
+                    audioEnabled
+                      ? `${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`
+                      : "border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary"
+                  }`}
+                >
+                  {audioEnabled ? (
+                    <>
+                      <FiVolume2 aria-hidden="true" className="w-3.5 h-3.5" />
+                      <span>On</span>
+                    </>
+                  ) : (
+                    <>
+                      <FiVolumeX aria-hidden="true" className="w-3.5 h-3.5" />
+                      <span>Mute</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-3 max-h-[54svh] overflow-y-auto pr-0.5">
+          <div className="space-y-3 max-h-[48svh] overflow-y-auto pr-0.5">
             <div>
               <p className="mb-1.5 font-mono text-[0.6rem] tracking-[0.14em] uppercase text-fg-muted">
                 Symphonies
@@ -222,7 +314,7 @@ export function NeuralLocatorHud() {
                     type="button"
                     onClick={() => setTempoMultiplier(1)}
                     aria-label="Reset tempo to 1.0x"
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border-subtle bg-surface-inset/70 font-mono text-[0.6rem] text-fg-muted hover:text-fg-strong cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-8 px-2 py-0.5 rounded border border-border-subtle bg-surface-inset/70 font-mono text-[0.6rem] text-fg-muted hover:text-fg-strong cursor-pointer"
                   >
                     <FiRotateCcw aria-hidden="true" className="w-2.5 h-2.5" />
                     <span>1×</span>
@@ -230,102 +322,20 @@ export function NeuralLocatorHud() {
                 )}
               </div>
             </div>
-            <input
-              id="symphony-tempo-slider"
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={tempoMultiplier}
-              onChange={(e) => setTempoMultiplier(Number(e.target.value))}
-              className="w-full h-1.5 rounded-lg appearance-none bg-surface-inset accent-primary cursor-pointer"
-            />
+              <input
+                id="symphony-tempo-slider"
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={tempoMultiplier}
+                onChange={(e) => setTempoMultiplier(Number(e.target.value))}
+                className="w-full h-1.5 rounded-lg appearance-none bg-surface-inset accent-primary cursor-pointer"
+              />
+            </div>
           </div>
         </dialog>
       )}
-
-      {/* Compact Persistent Floating HUD Pill */}
-      <div
-        className={`chip-card ${ACCENT_CHIP_BORDER[preset.accent]} rounded-full px-2.5 py-1 flex items-center gap-1.5 shadow-xl`}
-      >
-        {/* 3-Voice Live Polyrhythm LED Bars (Backbone · Collateral · Chip Bus) */}
-        <div
-          aria-hidden="true"
-          className="flex items-end gap-0.5 h-3.5 px-1"
-          title="Live 3-tier polyrhythm pulse"
-        >
-          <span
-            ref={barBackboneRef}
-            className="w-0.5 h-3 rounded-full bg-primary origin-bottom"
-          />
-          <span
-            ref={barCollateralRef}
-            className="w-0.5 h-3 rounded-full bg-secondary origin-bottom"
-          />
-          <span
-            ref={barDendriteRef}
-            className="w-0.5 h-3 rounded-full bg-tertiary origin-bottom"
-          />
-        </div>
-
-        {/* Score Selector Trigger */}
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setOpen((prev) => !prev)}
-          aria-expanded={open}
-          aria-label={`Select symphony or polyrhythm, current: ${preset.shortTitle}`}
-          className="flex items-center gap-1.5 min-w-0 px-1.5 py-0.5 rounded-full hover:bg-surface-inset/70 transition-colors duration-150 cursor-pointer"
-        >
-          <span
-            className={`text-[0.7rem] font-semibold truncate max-w-[7.5rem] sm:max-w-[8.5rem] ${ACCENT_TEXT[preset.accent]} ${ACCENT_GLOW_TEXT[preset.accent]}`}
-          >
-            {preset.shortTitle}
-          </span>
-          <span
-            className={`hidden sm:inline-flex font-mono text-[0.55rem] tracking-[0.08em] uppercase px-1.5 py-0.5 rounded-full border ${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`}
-          >
-            {preset.meterBadge}
-          </span>
-          <FiChevronUp
-            aria-hidden="true"
-            className={`w-3 h-3 text-fg-muted transition-transform duration-150 ${
-              open ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        {/* Next Score Cycle Button */}
-        <button
-          type="button"
-          onClick={() => cycleSymphonyPreset(1)}
-          aria-label="Next symphony or polyrhythm"
-          title="Next score"
-          className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-border-subtle bg-surface-inset/60 text-fg-strong hover:border-primary hover:text-primary-fg transition-colors duration-150 cursor-pointer"
-        >
-          <FiSkipForward aria-hidden="true" className="w-3 h-3" />
-        </button>
-
-        {/* Muted-by-Default Web Audio Toggle */}
-        <button
-          type="button"
-          onClick={() => toggleSymphonyAudio()}
-          aria-pressed={audioEnabled}
-          aria-label={audioEnabled ? "Mute symphony audio" : "Unmute symphony audio"}
-          title={audioEnabled ? "Mute audio" : "Play synthesized notes"}
-          className={`inline-flex items-center justify-center w-7 h-7 rounded-full border transition-colors duration-150 cursor-pointer ${
-            audioEnabled
-              ? `${ACCENT_BORDER[preset.accent]} ${ACCENT_BG_SOFT[preset.accent]} ${ACCENT_TEXT[preset.accent]}`
-              : "border-border-subtle bg-surface-inset/60 text-fg-muted hover:text-fg-strong"
-          }`}
-        >
-          {audioEnabled ? (
-            <FiVolume2 aria-hidden="true" className="w-3 h-3" />
-          ) : (
-            <FiVolumeX aria-hidden="true" className="w-3 h-3" />
-          )}
-        </button>
-      </div>
-    </aside>
+    </div>
   );
 }

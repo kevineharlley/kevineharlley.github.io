@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AccentDots } from "@/components/ui/AccentDots";
+import { NeuralLocatorHud } from "@/components/ui/NeuralLocatorHud";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BRAIN_REGION_BY_ID, BRAIN_REGIONS } from "@/data/profile";
 import type { SectionMeta } from "@/data/types";
@@ -17,6 +18,7 @@ import {
   getTransientDiveState,
   navigateToBrainRegion,
   navigateToDorsalCortex,
+  setPreviewBrainRegion,
   subscribeTransientDive,
   useBrainDiveUi,
 } from "@/lib/brainDiveStore";
@@ -93,7 +95,7 @@ export function Navbar({ sections }: NavbarProps) {
           </div>
         </div>
 
-        {/* Center (Desktop xl+): 8 Section Links */}
+        {/* Center (Desktop xl+): 6 Section Links */}
         <ul className="hidden xl:flex items-center justify-center gap-1 flex-1 min-w-0 px-2">
           {sections.map((section) => {
             const isActive = activeRegion?.sectionId === section.id;
@@ -105,8 +107,13 @@ export function Navbar({ sections }: NavbarProps) {
                 <a
                   href={`#${section.id}`}
                   aria-current={isActive ? "location" : undefined}
+                  onMouseEnter={() => setPreviewBrainRegion(section.regionId)}
+                  onMouseLeave={() => setPreviewBrainRegion(null)}
+                  onFocus={() => setPreviewBrainRegion(section.regionId)}
+                  onBlur={() => setPreviewBrainRegion(null)}
                   onClick={(e) => {
                     e.preventDefault();
+                    setPreviewBrainRegion(null);
                     navigateToBrainRegion(section.regionId, "section");
                   }}
                   className={`min-h-9 px-2.5 rounded font-mono text-xs tracking-[0.12em] uppercase flex items-center whitespace-nowrap transition-colors duration-150 ${activeClass}`}
@@ -118,10 +125,10 @@ export function Navbar({ sections }: NavbarProps) {
           })}
         </ul>
 
-        {/* Right: Active Section Pill, Depth %, Mobile Menu Trigger, ThemeToggle */}
+        {/* Right: Active Section Pill (<xl), Depth %, Mobile Menu Trigger, Signal Clock, ThemeToggle */}
         <div className="flex items-center gap-2 shrink-0">
           <span
-            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-[0.65rem] tracking-[0.12em] uppercase ${
+            className={`hidden sm:inline-flex xl:hidden items-center gap-1.5 px-2.5 py-1 rounded border font-mono text-[0.65rem] tracking-[0.12em] uppercase ${
               isHero
                 ? "border-border-subtle bg-surface-inset/60 text-fg-strong"
                 : `${ACCENT_BORDER_SOFT[activeAccent]} ${ACCENT_BG_SOFT[activeAccent]} ${ACCENT_TEXT[activeAccent]}`
@@ -154,6 +161,7 @@ export function Navbar({ sections }: NavbarProps) {
             <span>{sheetOpen ? "Close" : "Sections"}</span>
           </button>
 
+          <NeuralLocatorHud />
           <ThemeToggle />
         </div>
 

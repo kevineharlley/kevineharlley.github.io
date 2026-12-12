@@ -7,9 +7,12 @@ import { ACCENT_TEXT } from "@/lib/accent";
 export function About() {
   return (
     <PageSection {...SECTION_BY_ID.About}>
-      <div className="relative">
+      <div className="relative space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-center md:items-start">
-          <div className="md:col-span-7 chip-card rounded-lg p-5 sm:p-6 space-y-3.5 text-sm sm:text-base">
+          <div
+            data-ui-surface
+            className="pointer-events-auto md:col-span-7 chip-card rounded-xl p-5 sm:p-6 space-y-3.5 text-sm sm:text-base"
+          >
             <p className="text-fg-strong leading-relaxed">
               {aboutContent.leadSegments.map((segment, index) =>
                 segment.accent ? (
@@ -32,7 +35,10 @@ export function About() {
           </div>
 
           <div className="md:col-span-5 flex flex-col items-center">
-            <div className="relative w-full max-w-[15.5rem] sm:max-w-[17rem] aspect-square mx-auto drop-shadow-xl">
+            <div
+              data-ui-surface
+              className="pointer-events-auto relative w-full max-w-[15.5rem] sm:max-w-[17rem] aspect-square mx-auto drop-shadow-xl"
+            >
               <div className="absolute inset-[5.5%] overflow-hidden [clip-path:polygon(20.5%_0%,79.5%_0%,100%_20.5%,100%_79.5%,79.5%_100%,20.5%_100%,0%_79.5%,0%_20.5%)] bg-surface">
                 <Image
                   src={aboutContent.headshotSrc}
@@ -67,6 +73,33 @@ export function About() {
             </div>
           </div>
         </div>
+
+        {aboutContent.operatingModes.length > 0 && (
+          <div
+            data-ui-surface
+            className="pointer-events-auto chip-card rounded-xl divide-y divide-border-subtle"
+            aria-label="Core architectural operating modes"
+          >
+            {aboutContent.operatingModes.map((mode) => (
+              <div
+                key={mode.id}
+                className="px-5 py-4 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-5"
+              >
+                <div className="sm:w-56 shrink-0 flex items-baseline gap-2.5">
+                  <span
+                    className={`font-mono text-[11px] tracking-[0.14em] uppercase ${ACCENT_TEXT[mode.accent]}`}
+                  >
+                    {mode.code}
+                  </span>
+                  <h3 className="text-sm font-semibold text-fg-strong leading-snug">
+                    {mode.title}
+                  </h3>
+                </div>
+                <p className="text-sm text-fg leading-relaxed">{mode.summary}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </PageSection>
   );

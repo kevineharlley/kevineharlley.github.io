@@ -21,9 +21,12 @@ import { seededRandom } from "../brainContours";
 
 export interface BuiltStopNeuronData {
   textureFamily: NeuronTextureFamily;
-  somaGeo: BufferGeometry;
-  memoryGeo: BufferGeometry;
-  dendriteGeo: BufferGeometry;
+  somaCoreGeo: BufferGeometry;
+  somaShellGeo: BufferGeometry;
+  memoryCoreGeo: BufferGeometry;
+  memoryShellGeo: BufferGeometry | null;
+  dendriteBusGeo: BufferGeometry;
+  dendriteRibbonGeo: BufferGeometry;
   smdMatrices: Matrix4[];
   bgaMatrices: Matrix4[];
   haloPointsGeo: BufferGeometry;
@@ -386,7 +389,7 @@ export function buildTaperedTube(
   return geo;
 }
 
-function setConstantUv(
+export function setConstantUv(
   geo: BufferGeometry,
   uVal: number,
   vVal: number
@@ -401,7 +404,7 @@ function setConstantUv(
   return geo;
 }
 
-function remapUvBand(
+export function remapUvBand(
   geo: BufferGeometry,
   vMin: number,
   vMax: number,
@@ -420,164 +423,260 @@ function remapUvBand(
   return geo;
 }
 
-// ── Hybrid 45° PCB Differential Traces + Optical Couplers + Glass Ribbons ──
+// ── Cardinal / Sector Edge Bus Manifolds (45° Copper -> CPO -> Laminar Glass) ─
 
-export interface HybridInterconnectOptions {
-  ports: number;
-  innerR: number;
-  outerR: number;
+export interface EdgeBusBankSpec {
+  /** Outward azimuth angle in XZ plane (0 = +Z South, PI/2 = +X East, PI = -Z North, -PI/2 = -X West). */
+  angle: number;
+  /** Distance from chip center to trace start on substrate. */
+  traceStartR: number;
+  /** Distance from chip center where the CPO coupler inner wall butts flush against outer crystal shell. */
+  couplerEdgeR: number;
+  /** Distance from chip center where the laminar crystal ribbon docks onto the perimeter landing manifold. */
+  landingR: number;
+  /** Number of parallel equidistant lanes per bank (default 4). */
+  lanes?: number;
+}
+
+export interface EdgeBusManifoldOptions {
+  banks: EdgeBusBankSpec[];
   baseY?: number;
-  seedOffset?: number;
-  strandsPerPort?: 2 | 3;
-  spreadY?: number;
-  rotationOffset?: number;
+  dropY?: number;
+  tracePitch?: number;
+  ribbonPitch?: number;
+  includeLandingRing?: boolean;
+  landingRingSides?: number;
+  landingWidth?: number;
+  landingDepth?: number;
 }
 
 const UP_AXIS = new Vector3(0, 1, 0);
 const TMP_ORIENT_QUAT = new Quaternion();
 
-export function createHybridSiliconInterconnect(
-  opts: HybridInterconnectOptions
-): BufferGeometry {
+function buildChamferedLandingRing(opts: {
+  width: number;
+  depth: number;
+  rimWidth: number;
+  height: number;
+  y: number;
+  sides: number;
+}): BufferGeometry {
+  const { width, depth, rimWidth, height, y, sides } = opts;
+  const hw = width * 0.5;
+  const hd = depth * 0.5;
+  const innerW = Math.max(0.1, width - rimWidth * 2);
+  const innerD = Math.max(0.1, depth - rimWidth * 2);
+
+  const outer =
+    sides > 4
+      ? buildPolygonShape(hw, hd, sides)
+      : buildRoundedRectShape(width, depth, Math.min(width, depth) * 0.1, 0);
+
+  // Inner hole must wind clockwise (opposite outer CCW)
+  const hole = new Shape();
+  if (sides > 4) {
+    const ihw = innerW * 0.5;
+    const ihd = innerD * 0.5;
+    for (let i = sides - 1; i >= 0; i--) {
+      const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
+      const px = Math.cos(a) * ihw;
+      const py = Math.sin(a) * ihd;
+      if (i === sides - 1) hole.moveTo(px, py);
+      else hole.lineTo(px, py);
+    }
+    hole.closePath();
+  } else {
+    const ihw = innerW * 0.5;
+    const ihd = innerD * 0.5;
+    const c = Math.min(Math.min(innerW, innerD) * 0.09, ihw * 0.4, ihd * 0.4);
+    hole.moveTo(-ihw + c, -ihd);
+    hole.lineTo(-ihw, -ihd + c);
+    hole.lineTo(-ihw, ihd - c);
+    hole.lineTo(-ihw + c, ihd);
+    hole.lineTo(ihw - c, ihd);
+    hole.lineTo(ihw, ihd - c);
+    hole.lineTo(ihw, -ihd + c);
+    hole.lineTo(ihw - c, -ihd);
+    hole.closePath();
+  }
+  outer.holes.push(hole);
+
+  const extrudeDepth = Math.max(0.006, height - 0.004);
+  const raw = new ExtrudeGeometry(outer, {
+    depth: extrudeDepth,
+    bevelEnabled: true,
+    bevelSize: 0.0025,
+    bevelThickness: 0.002,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  raw.rotateX(-Math.PI / 2);
+  raw.translate(0, y - extrudeDepth * 0.5, 0);
+
+  const geo = raw.toNonIndexed();
+  raw.dispose();
+  geo.computeVertexNormals();
+  return setConstantUv(geo, 0.5, 0.41);
+}
+
+export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
+  busGeo: BufferGeometry;
+  ribbonGeo: BufferGeometry;
+} {
   const {
-    ports,
-    innerR,
-    outerR,
-    baseY = -0.026,
-    seedOffset = 1,
-    strandsPerPort = 2,
-    spreadY = 0.11,
-    rotationOffset = 0,
+    banks,
+    baseY = -0.028,
+    dropY = 0.085,
+    tracePitch = 0.018,
+    ribbonPitch = 0.016,
+    includeLandingRing = true,
+    landingRingSides = 8,
+    landingWidth,
+    landingDepth,
   } = opts;
 
-  const parts: BufferGeometry[] = [];
-  const totalSpan = Math.max(0.24, outerR - innerR);
-  const innerOriginR = innerR * 0.84;
-  const couplerR = innerR + totalSpan * 0.22;
-  const couplerExitR = couplerR + 0.024;
-  const fiberSpan = Math.max(0.16, outerR - couplerExitR);
+  const busParts: BufferGeometry[] = [];
+  const ribbonParts: BufferGeometry[] = [];
+  const couplerDepth = 0.044;
+  const landingY = baseY - dropY;
 
-  for (let p = 0; p < ports; p++) {
-    const theta = rotationOffset + (p / ports) * Math.PI * 2;
+  let maxLandingR = 0;
+
+  for (let b = 0; b < banks.length; b++) {
+    const bank = banks[b];
+    const theta = bank.angle;
     const sinT = Math.sin(theta);
     const cosT = Math.cos(theta);
     const radial = new Vector3(sinT, 0, cosT);
     const tangent = new Vector3(cosT, 0, -sinT);
-    const doglegSign = p % 2 === 0 ? 1 : -1;
 
-    // 1. Differential 45°-chamfered metallic PCB traces + annular via pads (`vUv.y ∈ [0.08, 0.24]`)
-    for (const lane of [-0.015, 0.015] as const) {
-      const traceY = baseY + 0.004;
-      const traceStart = radial
-        .clone()
-        .multiplyScalar(innerOriginR)
-        .addScaledVector(tangent, lane)
-        .setY(traceY);
-      const doglegStartR = innerOriginR + (couplerR - innerOriginR) * 0.36;
-      const doglegShift = doglegSign * 0.022;
-      const doglegEndR = doglegStartR + Math.abs(doglegShift);
+    const lanes = bank.lanes ?? 4;
+    const laneMid = (lanes - 1) * 0.5;
+    const couplerCenterR = bank.couplerEdgeR + couplerDepth * 0.5;
+    const couplerExitR = bank.couplerEdgeR + couplerDepth;
+    const couplerInR = bank.couplerEdgeR - 0.003;
+    const traceSpan = Math.max(0.06, couplerInR - bank.traceStartR);
+    const fiberSpan = Math.max(0.14, bank.landingR - couplerExitR);
+    const traceY = baseY + 0.003;
 
-      const t1 = radial
-        .clone()
-        .multiplyScalar(doglegStartR)
-        .addScaledVector(tangent, lane)
-        .setY(traceY);
-      const t2 = radial
-        .clone()
-        .multiplyScalar(doglegEndR)
-        .addScaledVector(tangent, lane + doglegShift)
-        .setY(traceY);
-      const t3 = radial
-        .clone()
-        .multiplyScalar(couplerR - 0.016)
-        .addScaledVector(tangent, lane * 0.72 + doglegShift * 0.35)
-        .setY(traceY);
-
-      const traceCurve = new CatmullRomCurve3(
-        [traceStart, t1, t2, t3],
-        false,
-        "catmullrom",
-        0.08
-      );
-      parts.push(
-        buildTaperedTube(traceCurve, 12, 6, 0.0038, 0.0036, 0.0, 1.0, 0.08, 0.22)
-      );
-
-      const innerVia = new CylinderGeometry(0.0095, 0.011, 0.005, 12);
-      innerVia.translate(traceStart.x, traceY, traceStart.z);
-      parts.push(setConstantUv(innerVia, 0.15, 0.14));
-
-      const couplerVia = new CylinderGeometry(0.0085, 0.0095, 0.005, 12);
-      couplerVia.translate(t3.x, traceY, t3.z);
-      parts.push(setConstantUv(couplerVia, 0.85, 0.14));
+    if (bank.landingR > maxLandingR) {
+      maxLandingR = bank.landingR;
     }
 
-    // Delicate arched gold bond-wire jumper bridging substrate die edge to optical coupler
-    const bondStart = radial
-      .clone()
-      .multiplyScalar(innerOriginR * 0.94)
-      .setY(baseY + 0.012);
-    const bondEnd = radial
-      .clone()
-      .multiplyScalar(couplerR - 0.01)
-      .setY(baseY + 0.014);
-    const bondMid = bondStart
-      .clone()
-      .lerp(bondEnd, 0.5)
-      .add(new Vector3(0, 0.026, 0));
-    const bondCurve = new CatmullRomCurve3(
-      [bondStart, bondMid, bondEnd],
-      false,
-      "centripetal",
-      0.5
-    );
-    parts.push(
-      buildTaperedTube(bondCurve, 10, 6, 0.0026, 0.0026, 0.1, 0.9, 0.1, 0.22)
-    );
+    // 1. Equidistant 45°-filleted octilinear copper trace highway (`vUv.y ∈ [0.08, 0.22]`)
+    for (let l = 0; l < lanes; l++) {
+      const rel = l - laneMid;
+      const innerLat = rel * (tracePitch * 0.72);
+      const outerLat = rel * tracePitch;
+      const deltaLat = outerLat - innerLat;
+      const chamferLen = Math.abs(deltaLat);
 
-    // 2. Edge-mounted Micro-Ferrule Optical Coupler Housing (`vUv.y ∈ [0.34, 0.48]`)
+      const pStart = radial
+        .clone()
+        .multiplyScalar(bank.traceStartR)
+        .addScaledVector(tangent, innerLat)
+        .setY(traceY);
+      const pEnd = radial
+        .clone()
+        .multiplyScalar(couplerInR)
+        .addScaledVector(tangent, outerLat)
+        .setY(traceY);
+
+      let traceCurve: CatmullRomCurve3;
+      if (chamferLen > 0.002 && traceSpan > chamferLen + 0.024) {
+        const bend1R = bank.traceStartR + (traceSpan - chamferLen) * 0.45;
+        const bend2R = bend1R + chamferLen;
+        const p1 = radial
+          .clone()
+          .multiplyScalar(bend1R)
+          .addScaledVector(tangent, innerLat)
+          .setY(traceY);
+        const p2 = radial
+          .clone()
+          .multiplyScalar(bend2R)
+          .addScaledVector(tangent, outerLat)
+          .setY(traceY);
+        traceCurve = new CatmullRomCurve3(
+          [pStart, p1, p2, pEnd],
+          false,
+          "catmullrom",
+          0.06
+        );
+      } else {
+        const pMid = pStart.clone().lerp(pEnd, 0.5);
+        traceCurve = new CatmullRomCurve3(
+          [pStart, pMid, pEnd],
+          false,
+          "catmullrom",
+          0.06
+        );
+      }
+
+      busParts.push(
+        buildTaperedTube(traceCurve, 12, 6, 0.0036, 0.0034, 0.0, 1.0, 0.08, 0.22)
+      );
+
+      const startPad = new CylinderGeometry(0.0068, 0.0076, 0.0035, 10);
+      startPad.translate(pStart.x, traceY, pStart.z);
+      busParts.push(setConstantUv(startPad, 0.12, 0.14));
+
+      const couplerPad = new CylinderGeometry(0.0062, 0.0070, 0.0035, 10);
+      couplerPad.translate(pEnd.x, traceY, pEnd.z);
+      busParts.push(setConstantUv(couplerPad, 0.88, 0.14));
+    }
+
+    // 2. Flush Edge-Mounted CPO Optical Coupler Block (`vUv.y ∈ [0.35, 0.46]`)
+    const couplerWidth = Math.max(0.085, (lanes - 1) * Math.max(tracePitch, ribbonPitch) + 0.036);
     const coupler = createChamferedPackage({
-      width: 0.064,
-      depth: 0.044,
+      width: couplerWidth,
+      depth: couplerDepth,
       height: 0.024,
       cornerChamfer: 0.007,
-      bevelSize: 0.0035,
-      bevelThickness: 0.0035,
+      bevelSize: 0.003,
+      bevelThickness: 0.003,
       ry: theta,
-      tx: sinT * couplerR,
-      ty: baseY + 0.009,
-      tz: cosT * couplerR,
+      tx: sinT * couplerCenterR,
+      ty: baseY + 0.01,
+      tz: cosT * couplerCenterR,
     });
-    parts.push(remapUvBand(coupler, 0.35, 0.46, true));
+    busParts.push(remapUvBand(coupler, 0.35, 0.46, true));
 
-    // 3. C1-Tangent-Continuous Multi-Strand Glass Optical Ribbons (`vUv.y ∈ [0.58, 0.96]`)
-    const sweepRand = seededRandom(p * 19.7 + seedOffset) - 0.5;
-    const portDrop = -0.02 - seededRandom(p * 37.3 + seedOffset) * spreadY;
-    const strandMid = (strandsPerPort - 1) * 0.5;
+    // Perimeter landing dock ferrule block at `bank.landingR`
+    const dockBlock = createChamferedPackage({
+      width: couplerWidth * 0.94,
+      depth: 0.03,
+      height: 0.018,
+      cornerChamfer: 0.005,
+      bevelSize: 0.0025,
+      bevelThickness: 0.0025,
+      ry: theta,
+      tx: sinT * bank.landingR,
+      ty: landingY + 0.007,
+      tz: cosT * bank.landingR,
+    });
+    busParts.push(remapUvBand(dockBlock, 0.35, 0.46, true));
 
-    for (let s = 0; s < strandsPerPort; s++) {
-      const rel = s - strandMid;
-      const startLat = rel * 0.014;
-      const fanLat = rel * 0.056 + sweepRand * 0.055;
-      const strandYOffset = (s % 2 === 0 ? 1 : -1) * 0.004;
+    // 3. Laminar Parallel Equidistant Crystal Ribbon Waveguides (`vUv.y ∈ [0.58, 0.96]`)
+    for (let l = 0; l < lanes; l++) {
+      const rel = l - laneMid;
+      const lat = rel * ribbonPitch;
 
-      // p0 -> p1 strictly collinear along outward normal `radial` for seamless C1 coupler exit
       const p0 = radial
         .clone()
         .multiplyScalar(couplerExitR)
-        .addScaledVector(tangent, startLat)
+        .addScaledVector(tangent, lat)
         .setY(baseY + 0.01);
-      const p1 = p0.clone().addScaledVector(radial, fiberSpan * 0.25);
+      const p1 = p0.clone().addScaledVector(radial, fiberSpan * 0.28);
       const p2 = radial
         .clone()
-        .multiplyScalar(couplerExitR + fiberSpan * 0.64)
-        .addScaledVector(tangent, startLat + fanLat * 0.55)
-        .setY(baseY + 0.008 + portDrop * 0.52 + strandYOffset);
+        .multiplyScalar(couplerExitR + fiberSpan * 0.68)
+        .addScaledVector(tangent, lat)
+        .setY(baseY + 0.01 - dropY * 0.58);
       const p3 = radial
         .clone()
-        .multiplyScalar(outerR)
-        .addScaledVector(tangent, startLat + fanLat * 1.15)
-        .setY(baseY + portDrop + strandYOffset * 1.4);
+        .multiplyScalar(bank.landingR)
+        .addScaledVector(tangent, lat)
+        .setY(landingY + 0.008);
 
       const fiberCurve = new CatmullRomCurve3(
         [p0, p1, p2, p3],
@@ -585,30 +684,124 @@ export function createHybridSiliconInterconnect(
         "centripetal",
         0.5
       );
-      parts.push(
-        buildTaperedTube(fiberCurve, 24, 10, 0.0058, 0.0029, 0.0, 1.0, 0.58, 0.96)
+
+      // Thin inner photonic core filament -> Bucket 0 opaque-bus
+      busParts.push(
+        buildTaperedTube(fiberCurve, 20, 6, 0.0021, 0.0015, 0.0, 1.0, 0.58, 0.96)
       );
 
-      // Mid-span metallic resonator collar (`t = 0.5`)
+      // Outer crystal glass cladding -> Bucket 3 crystal-ribbon
+      ribbonParts.push(
+        buildTaperedTube(fiberCurve, 20, 8, 0.0054, 0.0034, 0.0, 1.0, 0.58, 0.96)
+      );
+
+      // Precision mid-span metallic resonator collar (`t = 0.5`)
       const midPos = fiberCurve.getPointAt(0.5);
       const midTan = fiberCurve.getTangentAt(0.5).normalize();
       TMP_ORIENT_QUAT.setFromUnitVectors(UP_AXIS, midTan);
-      const midCollar = new CylinderGeometry(0.0052, 0.0052, 0.014, 10);
+      const midCollar = new CylinderGeometry(0.0056, 0.0056, 0.012, 10);
       midCollar.applyQuaternion(TMP_ORIENT_QUAT);
       midCollar.translate(midPos.x, midPos.y, midPos.z);
-      parts.push(setConstantUv(midCollar, 0.5, 0.41));
-
-      // Sleek tapered optical prism sleeve at fiber tip (`t = 1.0`) — zero spherical bulbs
-      const tipTan = fiberCurve.getTangentAt(1.0).normalize();
-      TMP_ORIENT_QUAT.setFromUnitVectors(UP_AXIS, tipTan);
-      const tipSleeve = new CylinderGeometry(0.0018, 0.0046, 0.022, 10);
-      tipSleeve.applyQuaternion(TMP_ORIENT_QUAT);
-      tipSleeve.translate(p3.x, p3.y, p3.z);
-      parts.push(setConstantUv(tipSleeve, 0.99, 0.98));
+      busParts.push(setConstantUv(midCollar, 0.5, 0.41));
     }
   }
 
-  return mergePartsWithUV(parts);
+  if (includeLandingRing && maxLandingR > 0.2) {
+    const ringSpanW = landingWidth ?? maxLandingR * 2.04;
+    const ringSpanD = landingDepth ?? maxLandingR * 2.04;
+    busParts.push(
+      buildChamferedLandingRing({
+        width: ringSpanW,
+        depth: ringSpanD,
+        rimWidth: 0.044,
+        height: 0.014,
+        y: landingY,
+        sides: landingRingSides,
+      })
+    );
+  }
+
+  return {
+    busGeo: mergePartsWithUV(busParts),
+    ribbonGeo: mergePartsWithUV(ribbonParts),
+  };
+}
+
+// ── Coplanar EMIB / CoWoS-L Silicon Bridges & Ventral Axon Dock Collar ─────
+
+export interface CoplanarBridgeSpec {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  y?: number;
+  ry?: number;
+  height?: number;
+}
+
+export function createCoplanarSiliconBridges(
+  specs: CoplanarBridgeSpec[]
+): BufferGeometry[] {
+  return specs.map(({ x, z, width, depth, y = 0.016, ry = 0, height = 0.012 }) => {
+    const strip = createChamferedPackage({
+      width,
+      depth,
+      height,
+      cornerChamfer: Math.min(width, depth) * 0.14,
+      bevelSize: 0.0025,
+      bevelThickness: 0.0025,
+      tx: x,
+      ty: y,
+      tz: z,
+      ry,
+    });
+    return remapUvBand(strip, 0.08, 0.22, false);
+  });
+}
+
+export function createVentralDockCollar(opts?: {
+  substrateBottomY?: number;
+  dockY?: number;
+  expressOffsetX?: number;
+  tz?: number;
+}): BufferGeometry {
+  const {
+    substrateBottomY = -0.068,
+    dockY = -0.14,
+    expressOffsetX = 0.12,
+    tz = 0,
+  } = opts ?? {};
+
+  const spanH = Math.max(0.036, substrateBottomY - dockY);
+  const midY = (substrateBottomY + dockY) * 0.5 + 0.008;
+
+  const manifold = createChamferedPackage({
+    width: expressOffsetX * 2 + 0.11,
+    depth: 0.11,
+    height: spanH * 0.72,
+    cornerChamfer: 0.022,
+    bevelSize: 0.004,
+    bevelThickness: 0.004,
+    tx: 0,
+    ty: midY,
+    tz,
+  });
+
+  const ports: BufferGeometry[] = [remapUvBand(manifold, 0.35, 0.46, true)];
+  for (const px of [-expressOffsetX, 0, expressOffsetX] as const) {
+    const r = px === 0 ? 0.024 : 0.017;
+    const barrel = createCylindricalPart(
+      r * 1.15,
+      r * 0.9,
+      spanH * 0.85,
+      14,
+      px,
+      dockY + spanH * 0.42,
+      tz
+    );
+    ports.push(setConstantUv(barrel, 0.5, 0.41));
+  }
+  return mergePartsWithUV(ports);
 }
 
 // ── Sleek Comet-Tailed Photon Soliton Geometry (uv.y = 0 tail -> 1 nose) ───
@@ -646,20 +839,7 @@ export function createPhotonSolitonGeometry(): BufferGeometry {
   return nonIndexed;
 }
 
-// ── Arched Parabolic Fiber Ribbon Jumpers & Gold Bond-Wire Arcs ────────────
-
-export function createArchedJumpers(
-  arcs: Array<{ from: [number, number, number]; to: [number, number, number]; archH: number; radius?: number }>
-): BufferGeometry[] {
-  return arcs.map(({ from, to, archH, radius = 0.008 }) => {
-    const p0 = new Vector3(...from);
-    const p2 = new Vector3(...to);
-    const mid = p0.clone().lerp(p2, 0.5);
-    mid.y += archH;
-    const curve = new CatmullRomCurve3([p0, mid, p2], false, "centripetal", 0.5);
-    return buildTaperedTube(curve, 12, 6, radius, radius, 0.1, 0.9);
-  });
-}
+// (Arched parabolic wire staples removed — replaced by createCoplanarSiliconBridges)
 
 // ── Instanced Micro-Hardware Rings (SMD MLCC Capacitors & Gold BGA Balls) ──
 

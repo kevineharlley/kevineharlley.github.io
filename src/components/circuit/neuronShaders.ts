@@ -7,6 +7,7 @@
 
 import {
   AdditiveBlending,
+  BackSide,
   Color,
   DoubleSide,
   FrontSide,
@@ -28,13 +29,62 @@ vec3 pickAccent(float idx, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4) {
 }
 `;
 
+const PACKAGE_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vLocalPos;
+  varying vec3 vWorldPos;
+  varying vec3 vWorldNormal;
+  varying vec3 vLocalNormal;
+
+  void main() {
+    vUv = uv;
+    vLocalPos = position;
+    vLocalNormal = normal;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+function buildPackageUniforms(opts: {
+  maskMap: Texture;
+  normalMap: Texture;
+  accentHex: string;
+  secondaryHex: string;
+  palette: ResolvedThemePalette;
+  strataMode?: boolean;
+}) {
+  return {
+    uTime: { value: 0 },
+    uHover: { value: 0 },
+    uBurst: { value: 0 },
+    uFocus: { value: 0 },
+    uReveal: { value: 0 },
+    uNodeReveal: { value: 0 },
+    uIsLight: { value: opts.palette.isLight ? 1 : 0 },
+    uReducedMotion: { value: 0 },
+    uVoiceEnergy: { value: 0.45 },
+    uStrataMode: { value: opts.strataMode ? 1 : 0 },
+    uMaskMap: { value: opts.maskMap },
+    uNormalMap: { value: opts.normalMap },
+    uAccent: { value: new Color(opts.accentHex) },
+    uSecondary: { value: new Color(opts.secondaryHex) },
+    uSurface: { value: new Color(opts.palette.surfaceColor) },
+    uBoard: { value: new Color(opts.palette.boardColor) },
+    uPrimary: { value: new Color(opts.palette.primary) },
+    uQuaternary: { value: new Color(opts.palette.quaternary) },
+  };
+}
+
 /**
- * 1. Silicon Soma / Compute Package Die Shader:
- *    • Anodized Regional Liquid-Metal studio reflection skin + bevel crease glints
- *    • 2-layer view-refracted subsurface lithography mask parallax (`uvMid` & `uvDeep`)
- *    • Semi-translucent smoked-gem troughs (`alpha ~ 0.74`) locking solid on metal/bevels
+ * 1A. Nested Jewel Package — Bucket 0 Opaque Internal Silicon Chassis Shader:
+ *     • `transparent: false, depthWrite: true, side: FrontSide` (early-Z pass)
+ *     • High-contrast dark anodized silicon/graphite chassis (`0.08-0.14` reflectance
+ *       in BOTH Dark & Light so internal dies read crisply through crystal shells)
+ *     • Glowing copper/gold trace arteries, resonator veins & hover/burst energy
  */
-export function createSiliconSomaShaderParams(opts: {
+export function createSiliconCoreShaderParams(opts: {
   maskMap: Texture;
   normalMap: Texture;
   accentHex: string;
@@ -42,45 +92,11 @@ export function createSiliconSomaShaderParams(opts: {
   palette: ResolvedThemePalette;
 }): ShaderMaterialParameters {
   return {
-    transparent: true,
+    transparent: false,
     depthWrite: true,
     side: FrontSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uHover: { value: 0 },
-      uBurst: { value: 0 },
-      uFocus: { value: 0 },
-      uReveal: { value: 0 },
-      uNodeReveal: { value: 0 },
-      uIsLight: { value: opts.palette.isLight ? 1 : 0 },
-      uReducedMotion: { value: 0 },
-      uVoiceEnergy: { value: 0.45 },
-      uMaskMap: { value: opts.maskMap },
-      uNormalMap: { value: opts.normalMap },
-      uAccent: { value: new Color(opts.accentHex) },
-      uSecondary: { value: new Color(opts.secondaryHex) },
-      uSurface: { value: new Color(opts.palette.surfaceColor) },
-      uBoard: { value: new Color(opts.palette.boardColor) },
-      uPrimary: { value: new Color(opts.palette.primary) },
-      uQuaternary: { value: new Color(opts.palette.quaternary) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vLocalPos;
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
-      varying vec3 vLocalNormal;
-
-      void main() {
-        vUv = uv;
-        vLocalPos = position;
-        vLocalNormal = normal;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
+    uniforms: buildPackageUniforms(opts),
+    vertexShader: PACKAGE_VERTEX_SHADER,
     fragmentShader: /* glsl */ `
       ${GLSL_LIQUID_CRYSTAL_CORE}
 
@@ -93,6 +109,7 @@ export function createSiliconSomaShaderParams(opts: {
       uniform float uIsLight;
       uniform float uReducedMotion;
       uniform float uVoiceEnergy;
+      uniform float uStrataMode;
       uniform sampler2D uMaskMap;
       uniform sampler2D uNormalMap;
       uniform vec3 uAccent;
@@ -117,145 +134,185 @@ export function createSiliconSomaShaderParams(opts: {
         }
 
         float topMask = smoothstep(0.38, 0.85, abs(vLocalNormal.y));
+        float sideMask = 1.0 - topMask;
+        float planarTopGate = topMask * smoothstep(0.0004, 0.0025, fwidth(vUv.y));
         vec3 nSample = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+        vec3 maskSample = texture2D(uMaskMap, vUv).rgb;
 
         vec3 N = normalize(
-          vWorldNormal + vec3(nSample.x * 0.72, 0.0, nSample.y * 0.72) * topMask
+          vWorldNormal + vec3(nSample.x * 0.72, 0.0, nSample.y * 0.72) * planarTopGate
         );
         vec3 toCam = cameraPosition - vWorldPos;
         float camDist = length(toCam);
         vec3 V = toCam / max(1e-4, camDist);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         float fresnel = pow(1.0 - ndv, 2.8);
+        float ndl = max(0.0, dot(N, normalize(vec3(0.42, 0.88, 0.32))));
 
-        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
-        vec3 R = reflect(-V, N);
-        vec2 env = evalStudioLiquidEnv(R, drift);
-        vec3 liquidMetal = tintAnodizedLiquidMetal(
-          uAccent,
-          uQuaternary,
-          env.x,
-          env.y,
-          fresnel,
-          uIsLight
-        );
-        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
-
-        // 2-Layer Parallax Subsurface Refraction through the Smoked-Gem Crystal Body
-        vec2 refractShift = computeRefractUvOffset(V, N, 0.63);
-        vec2 uvMid = clamp(vUv + refractShift * 0.026 * topMask, vec2(0.0), vec2(1.0));
-        vec2 uvDeep = clamp(vUv + refractShift * 0.060 * topMask, vec2(0.0), vec2(1.0));
-        vec3 maskMid = texture2D(uMaskMap, uvMid).rgb;
-        vec3 maskDeep = texture2D(uMaskMap, uvDeep).rgb;
-
+        // Dark anodized silicon/graphite chassis (0.08-0.14 reflectance in BOTH Dark & Light)
         vec3 alloyAccent = normalizeAnodizedAlloy(uAccent);
         vec3 dichroicCore = normalizeAnodizedAlloy(uSecondary);
-        vec3 deepGold = normalizeAnodizedAlloy(uPrimary);
+        vec3 copperGold = mix(normalizeAnodizedAlloy(uPrimary), vec3(0.98, 0.74, 0.32), 0.42);
+        vec3 graphiteBase = mix(vec3(0.055, 0.058, 0.082), vec3(0.082, 0.088, 0.118), ndl);
+        vec3 chassisColor = graphiteBase * (0.85 + 0.55 * ndl) + alloyAccent * 0.045;
+
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
+        chassisColor += mix(copperGold, uQuaternary, 0.55) * env.x * 0.16 + vec3(0.85) * bevelGlint * 0.24;
 
         float r = length(vLocalPos.xz);
         float causticPhase = (1.0 - uReducedMotion) * uTime * 2.8;
         float radialWave = pow(0.5 + 0.5 * sin(r * 13.0 - causticPhase), 4.0);
         float burstRing = exp(-pow((r - (1.0 - uBurst) * 0.9) * 6.5, 2.0)) * uBurst;
 
-        float midCell = smoothstep(0.24, 0.86, maskMid.r) * topMask;
-        float deepTrace = smoothstep(0.20, 0.72, maskDeep.g) * topMask;
-        float deepSpark = smoothstep(0.54, 0.94, maskDeep.b) * topMask;
+        float coreCell = smoothstep(0.24, 0.86, maskSample.r) * topMask;
+        float copperTrace = smoothstep(0.20, 0.72, maskSample.g) * topMask;
+        float sparkNode = smoothstep(0.54, 0.94, maskSample.b) * topMask;
+        float sideBus = smoothstep(0.62, 0.94, abs(sin(vUv.y * 46.0))) * sideMask;
 
-        // Subtle astral caustic glow visible underneath the liquid-metal skin
-        float troughGate = mix(1.0, 0.42, env.y);
-        float emissiveGain = mix(1.04, 0.80, uIsLight) * (1.0 + uHover * 0.58 + uFocus * 0.22 + uBurst * 0.82);
-        vec3 internalCrystal =
-          dichroicCore * midCell * (0.24 + 0.18 * uVoiceEnergy) * troughGate * emissiveGain +
-          mix(alloyAccent, deepGold, 0.38) * deepTrace * (0.34 + radialWave * 0.62 * (0.55 + 0.55 * uVoiceEnergy)) * troughGate * emissiveGain +
-          mix(alloyAccent, vec3(1.42), 0.45) * deepSpark * (0.72 + radialWave * 0.55) * troughGate * emissiveGain;
+        float emissiveGain = mix(1.06, 0.96, uIsLight) * (1.0 + uHover * 0.60 + uFocus * 0.28 + uBurst * 0.88);
+        vec3 veins =
+          dichroicCore * coreCell * (0.34 + 0.22 * uVoiceEnergy) * emissiveGain +
+          copperGold * copperTrace * (0.58 + radialWave * 0.72 * (0.55 + 0.55 * uVoiceEnergy)) * emissiveGain +
+          mix(alloyAccent, vec3(1.38), 0.44) * sparkNode * (0.78 + radialWave * 0.55) * emissiveGain +
+          mix(copperGold, alloyAccent, 0.35) * sideBus * (0.42 + radialWave * 0.45) * emissiveGain;
 
-        vec3 bevelColor = mix(alloyAccent, vec3(1.18), 0.55) * bevelGlint * (0.62 + uHover * 0.45);
-        vec3 rimAura = mix(dichroicCore, alloyAccent, 0.5) * fresnel * (0.28 + uHover * 0.48 + uFocus * 0.16);
-        vec3 shockwave = mix(alloyAccent, vec3(1.55), 0.48) * burstRing * 1.25;
-
-        float internalLuma = clamp(midCell * 0.35 + deepTrace * 0.55 + deepSpark * 0.7, 0.0, 1.0);
-        float alpha = computeCrystalAlloyAlpha(
-          env.x,
-          fresnel,
-          bevelGlint,
-          internalLuma,
-          uIsLight,
-          vis
-        );
-
-        vec3 finalColor = liquidMetal * (1.0 + uHover * 0.18) + internalCrystal + bevelColor + rimAura + shockwave;
-        gl_FragColor = vec4(finalColor, alpha);
+        vec3 shockwave = mix(alloyAccent, vec3(1.48), 0.45) * burstRing * 1.25;
+        vec3 finalColor = chassisColor + veins + shockwave;
+        gl_FragColor = vec4(finalColor, 1.0);
       }
     `,
   };
 }
 
 /**
- * 2. HBM3e / HBM4 / Photonics / Skived-Fin Memory & Thermal Package Shader
+ * 1B. Nested Jewel Package — Two-Pass Translucent Crystal Prism Shell Shader:
+ *     • `pass === "back"`  (Bucket 2, BackSide): Beer-Lambert far-side absorption (`<= 1` tex read)
+ *     • `pass === "front"` (Bucket 3, FrontSide): ultra-clear trough transmission (`0.11`/`0.19`),
+ *       Cauchy RGB dispersion (`<= 4` tex reads), razor Bloom crests (`1.25-1.55`), & optional DRAM strata
  */
-export function createHbmStackShaderParams(opts: {
+export function createCrystalShellShaderParams(opts: {
   maskMap: Texture;
   normalMap: Texture;
   accentHex: string;
   secondaryHex: string;
   palette: ResolvedThemePalette;
+  pass: "back" | "front";
+  strataMode?: boolean;
 }): ShaderMaterialParameters {
+  const isBack = opts.pass === "back";
+  if (isBack) {
+    return {
+      transparent: true,
+      depthWrite: false,
+      side: BackSide,
+      blending: NormalBlending,
+      uniforms: buildPackageUniforms(opts),
+      vertexShader: PACKAGE_VERTEX_SHADER,
+      fragmentShader: /* glsl */ `
+        ${GLSL_LIQUID_CRYSTAL_CORE}
+
+        uniform float uTime;
+        uniform float uHover;
+        uniform float uBurst;
+        uniform float uFocus;
+        uniform float uReveal;
+        uniform float uNodeReveal;
+        uniform float uIsLight;
+        uniform float uReducedMotion;
+        uniform float uVoiceEnergy;
+        uniform float uStrataMode;
+        uniform sampler2D uMaskMap;
+        uniform sampler2D uNormalMap;
+        uniform vec3 uAccent;
+        uniform vec3 uSecondary;
+        uniform vec3 uSurface;
+        uniform vec3 uBoard;
+        uniform vec3 uPrimary;
+        uniform vec3 uQuaternary;
+
+        varying vec2 vUv;
+        varying vec3 vLocalPos;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vLocalNormal;
+
+        void main() {
+          float vis = uReveal * uNodeReveal;
+          if (vis < 0.015) discard;
+
+          vec3 N = normalize(vWorldNormal);
+          vec3 toCam = cameraPosition - vWorldPos;
+          float camDist = length(toCam);
+          vec3 V = toCam / max(1e-4, camDist);
+          float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndv, 2.8);
+
+          float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+          vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+          float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist) * 0.45;
+
+          // Single texture read on BackSide for subtle internal wafer/facet shimmer
+          float topMask = smoothstep(0.38, 0.85, abs(vLocalNormal.y));
+          float maskSpark = texture2D(uMaskMap, vUv).b * topMask;
+
+          vec3 beerTint = evalBeerLambertCrystalTint(
+            uAccent,
+            uSecondary,
+            0.70 + (1.0 - ndv) * 0.80,
+            fresnel,
+            uIsLight
+          );
+          vec3 rimReflect = mix(normalizeAnodizedAlloy(uSecondary), normalizeAnodizedAlloy(uAccent), 0.55) *
+            (fresnel * 0.52 + env.y * 0.28 + bevelGlint * 0.48 + maskSpark * 0.22);
+
+          vec3 backColor = beerTint * (0.72 + uHover * 0.22) + rimReflect * mix(1.0, 0.72, uIsLight);
+          float alpha = computeCrystalShellAlpha(
+            env.y * 0.55,
+            fresnel,
+            bevelGlint,
+            0.16,
+            0.22,
+            1.0,
+            uIsLight,
+            vis
+          );
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(backColor, alpha);
+        }
+      `,
+    };
+  }
+
   return {
     transparent: true,
-    depthWrite: true,
+    depthWrite: false,
     side: FrontSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uHover: { value: 0 },
-      uBurst: { value: 0 },
-      uReveal: { value: 0 },
-      uNodeReveal: { value: 0 },
-      uIsLight: { value: opts.palette.isLight ? 1 : 0 },
-      uReducedMotion: { value: 0 },
-      uVoiceEnergy: { value: 0.45 },
-      uMaskMap: { value: opts.maskMap },
-      uNormalMap: { value: opts.normalMap },
-      uAccent: { value: new Color(opts.accentHex) },
-      uSecondary: { value: new Color(opts.secondaryHex) },
-      uPrimary: { value: new Color(opts.palette.primary) },
-      uQuaternary: { value: new Color(opts.palette.quaternary) },
-      uSurface: { value: new Color(opts.palette.surfaceColor) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vLocalPos;
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
-      varying vec3 vLocalNormal;
-
-      void main() {
-        vUv = uv;
-        vLocalPos = position;
-        vLocalNormal = normal;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
+    blending: NormalBlending,
+    uniforms: buildPackageUniforms(opts),
+    vertexShader: PACKAGE_VERTEX_SHADER,
     fragmentShader: /* glsl */ `
       ${GLSL_LIQUID_CRYSTAL_CORE}
 
       uniform float uTime;
       uniform float uHover;
       uniform float uBurst;
+      uniform float uFocus;
       uniform float uReveal;
       uniform float uNodeReveal;
       uniform float uIsLight;
       uniform float uReducedMotion;
       uniform float uVoiceEnergy;
+      uniform float uStrataMode;
       uniform sampler2D uMaskMap;
       uniform sampler2D uNormalMap;
       uniform vec3 uAccent;
       uniform vec3 uSecondary;
+      uniform vec3 uSurface;
+      uniform vec3 uBoard;
       uniform vec3 uPrimary;
       uniform vec3 uQuaternary;
-      uniform vec3 uSurface;
 
       varying vec2 vUv;
       varying vec3 vLocalPos;
@@ -266,25 +323,28 @@ export function createHbmStackShaderParams(opts: {
       void main() {
         float vis = uReveal * uNodeReveal;
         if (vis < 0.015) discard;
-        if (vis < 0.35) {
-          float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
-          if (h > vis / 0.35) discard;
-        }
 
-        float topMask = smoothstep(0.45, 0.85, abs(vLocalNormal.y));
+        float topMask = smoothstep(0.38, 0.85, abs(vLocalNormal.y));
         float sideMask = 1.0 - topMask;
-        vec3 nSample = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+        float planarTopGate = topMask * smoothstep(0.0004, 0.0025, fwidth(vUv.y));
 
-        vec3 N = normalize(vWorldNormal + vec3(nSample.x * 0.55, 0.0, nSample.y * 0.55) * topMask);
+        // Tex Read #1: Sobel micro-normal on horizontal crystal table
+        vec3 nSample = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+        vec3 N = normalize(
+          vWorldNormal + vec3(nSample.x * 0.62, 0.0, nSample.y * 0.62) * planarTopGate
+        );
+
         vec3 toCam = cameraPosition - vWorldPos;
         float camDist = length(toCam);
         vec3 V = toCam / max(1e-4, camDist);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 2.5);
+        float fresnel = pow(1.0 - ndv, 3.4);
 
         float drift = (1.0 - uReducedMotion) * uTime * 0.16;
-        vec3 R = reflect(-V, N);
-        vec2 env = evalStudioLiquidEnv(R, drift);
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
+
+        // Razor-sharp studio liquid-metal crests (<0.85 troughs, 1.25-1.55 HDR crests in Dark)
         vec3 liquidMetal = tintAnodizedLiquidMetal(
           uAccent,
           uQuaternary,
@@ -293,58 +353,101 @@ export function createHbmStackShaderParams(opts: {
           fresnel,
           uIsLight
         );
-        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
 
-        // Refracted 16-Hi wafer strata & top lithography parallax inside smoked-gem casing
+        // Tex Reads #2, #3, #4: 3-channel Cauchy RGB Dispersion through crystal crown
+        vec2 offR;
+        vec2 offG;
+        vec2 offB;
+        computeCauchyRefractOffsets(V, N, offR, offG, offB);
+        float dispScale = (0.032 + fresnel * 0.024 + bevelGlint * 0.018) * topMask;
+        float maskR = texture2D(uMaskMap, clamp(vUv + offR * dispScale, vec2(0.0), vec2(1.0))).b;
+        float maskG = texture2D(uMaskMap, clamp(vUv + offG * dispScale, vec2(0.0), vec2(1.0))).g;
+        float maskB = texture2D(uMaskMap, clamp(vUv + offB * dispScale, vec2(0.0), vec2(1.0))).b;
+
+        vec3 cauchyCaustic = vec3(
+          smoothstep(0.44, 0.92, maskR),
+          smoothstep(0.28, 0.82, maskG) * 0.85,
+          smoothstep(0.44, 0.92, maskB)
+        ) * (0.28 + fresnel * 0.62 + bevelGlint * 0.72) * topMask;
+
+        // Optional HBM / GDDR7 refracted DRAM wafer strata on vertical facets
         vec3 refrVec = refract(-V, dot(N, V) < 0.0 ? -N : N, 0.63);
-        vec2 uvTopRefr = clamp(vUv + refrVec.xz * 0.036 * topMask, vec2(0.0), vec2(1.0));
-        vec3 maskSample = texture2D(uMaskMap, uvTopRefr).rgb;
-
-        float refrStrataY = vUv.y + refrVec.y * 0.08;
-        float strata = smoothstep(0.58, 0.94, abs(sin(refrStrataY * 50.0))) * sideMask;
-        float causticPhase = (1.0 - uReducedMotion) * uTime * 3.2;
-        float sweep = pow(0.5 + 0.5 * sin(vLocalPos.y * 22.0 - causticPhase + vLocalPos.x * 3.5), 4.0);
-        float topBus = smoothstep(0.24, 0.76, maskSample.g) * topMask;
+        float refrStrataY = vUv.y + refrVec.y * 0.075;
+        vec3 strataDisp = vec3(
+          smoothstep(0.64, 0.96, abs(sin(refrStrataY * 52.0))),
+          smoothstep(0.64, 0.96, abs(sin(refrStrataY * 52.0 + 0.28))),
+          smoothstep(0.64, 0.96, abs(sin(refrStrataY * 52.0 + 0.56)))
+        ) * sideMask * uStrataMode;
 
         vec3 alloyAccent = normalizeAnodizedAlloy(uAccent);
         vec3 dichroicCore = normalizeAnodizedAlloy(uSecondary);
-        vec3 strataColor = mix(alloyAccent, dichroicCore, 0.42);
+        vec3 beerTint = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.28, fresnel, uIsLight);
 
-        float troughGate = mix(1.0, 0.45, env.y);
-        float gain = mix(1.08, 0.82, uIsLight) * (1.0 + uHover * 0.65 + uBurst * 0.85);
-        vec3 glow =
-          strataColor * strata * (0.30 + sweep * 0.72 * (0.55 + 0.55 * uVoiceEnergy)) * troughGate * gain +
-          dichroicCore * topBus * 0.40 * troughGate * gain +
-          mix(alloyAccent, vec3(1.22), 0.52) * bevelGlint * (0.58 + uHover * 0.42) +
-          mix(alloyAccent, vec3(1.48), 0.38) * fresnel * (0.28 + uHover * 0.46 + uBurst * 0.62);
+        float r = length(vLocalPos.xz);
+        float causticPhase = (1.0 - uReducedMotion) * uTime * 2.8;
+        float radialWave = pow(0.5 + 0.5 * sin(r * 12.0 - causticPhase), 4.0);
+        float burstRing = exp(-pow((r - (1.0 - uBurst) * 0.9) * 6.5, 2.0)) * uBurst;
 
-        float internalLuma = clamp(strata * 0.6 + topBus * 0.5, 0.0, 1.0);
-        float alpha = computeCrystalAlloyAlpha(
-          env.x,
+        // Keep flat troughs < 0.85 so only specular crests & diamond bevels trigger Bloom (> 1.05)
+        vec3 specCrest = mix(alloyAccent, vec3(1.48, 1.46, 1.54), 0.72) *
+          pow(env.y, 1.4) * mix(0.62, 0.24, uIsLight);
+        vec3 bevelFire = mix(alloyAccent, vec3(1.52, 1.48, 1.55), 0.65) *
+          bevelGlint * (0.72 + uHover * 0.48) * mix(1.0, 0.58, uIsLight);
+        vec3 rimGlow = mix(dichroicCore, alloyAccent, 0.5) *
+          fresnel * (0.34 + uHover * 0.44 + uFocus * 0.16) * mix(1.0, 0.55, uIsLight);
+
+        vec3 causticTint = mix(alloyAccent, dichroicCore, 0.35);
+        vec3 internalDisp =
+          cauchyCaustic * mix(causticTint, vec3(1.22), 0.45) * (0.45 + radialWave * 0.40 * uVoiceEnergy) +
+          strataDisp * mix(alloyAccent, dichroicCore, 0.42) * (0.44 + 0.32 * uVoiceEnergy);
+
+        vec3 troughSurface = mix(
+          liquidMetal * 0.55 + beerTint * 0.52,
+          beerTint * 0.85 + liquidMetal * 0.32,
+          uIsLight
+        );
+        vec3 finalColor =
+          troughSurface * (1.0 + uHover * 0.14) +
+          internalDisp * mix(1.0, 0.72, uIsLight) +
+          specCrest +
+          bevelFire +
+          rimGlow +
+          mix(alloyAccent, vec3(1.52), 0.48) * burstRing * 1.15;
+
+        float alpha = computeCrystalShellAlpha(
+          env.y,
           fresnel,
           bevelGlint,
-          internalLuma,
+          0.11,
+          0.19,
+          0.0,
           uIsLight,
           vis
         );
-
-        gl_FragColor = vec4(liquidMetal * (1.0 + uHover * 0.16) + glow, alpha);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(finalColor, alpha);
       }
     `,
   };
 }
 
 /**
- * 3. Hybrid 45° PCB Differential Trace + Micro-Ferrule Coupler + Smoked-Glass
- *    Optical Fiber Ribbon Shader (`vUv.y` discriminates material sub-role).
+ * 3. Hybrid 45° PCB Differential Trace + CPO Coupler + Laminar Crystal Ribbon Shader
+ *    • `pass === "opaque-bus"`: Bucket 0 opaque copper/gold traces, CPO couplers & inner filaments
+ *    • `pass === "crystal-ribbon"`: Bucket 3 translucent crystal-ribbon cladding (`0.22`/`0.30` trough)
  */
 export function createDendriteTraceShaderParams(opts: {
   accentHex: string;
   secondaryHex: string;
-  primaryHex: string;
+  primaryHex?: string;
   palette: ResolvedThemePalette;
+  pass?: "opaque-bus" | "crystal-ribbon";
 }): ShaderMaterialParameters {
+  const isRibbonPass = opts.pass === "crystal-ribbon";
   return {
+    transparent: isRibbonPass,
+    depthWrite: !isRibbonPass,
+    blending: NormalBlending,
     side: FrontSide,
     uniforms: {
       uTime: { value: 0 },
@@ -354,9 +457,10 @@ export function createDendriteTraceShaderParams(opts: {
       uNodeReveal: { value: 0 },
       uIsLight: { value: opts.palette.isLight ? 1 : 0 },
       uReducedMotion: { value: 0 },
+      uIsRibbonPass: { value: isRibbonPass ? 1 : 0 },
       uAccent: { value: new Color(opts.accentHex) },
       uSecondary: { value: new Color(opts.secondaryHex) },
-      uPrimary: { value: new Color(opts.primaryHex) },
+      uPrimary: { value: new Color(opts.primaryHex ?? opts.palette.primary) },
       uQuaternary: { value: new Color(opts.palette.quaternary) },
       uSurface: { value: new Color(opts.palette.surfaceColor) },
       uStepsPerLink: { value: 8 },
@@ -387,6 +491,7 @@ export function createDendriteTraceShaderParams(opts: {
       uniform float uNodeReveal;
       uniform float uIsLight;
       uniform float uReducedMotion;
+      uniform float uIsRibbonPass;
       uniform vec3 uAccent;
       uniform vec3 uSecondary;
       uniform vec3 uPrimary;
@@ -403,7 +508,8 @@ export function createDendriteTraceShaderParams(opts: {
 
       void main() {
         float vis = uReveal * uNodeReveal;
-        if (vis < 0.995) {
+        if (vis < 0.015) discard;
+        if (uIsRibbonPass < 0.5 && vis < 0.995) {
           float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (h > vis) discard;
         }
@@ -413,18 +519,17 @@ export function createDendriteTraceShaderParams(opts: {
         float camDist = length(toCam);
         vec3 V = toCam / max(1e-4, camDist);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 2.4);
+        float fresnel = pow(1.0 - ndv, 2.8);
 
         float drift = (1.0 - uReducedMotion) * uTime * 0.16;
-        vec3 R = reflect(-V, N);
-        vec2 env = evalStudioLiquidEnv(R, drift);
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
         float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
 
         float gain = mix(1.08, 0.84, uIsLight) * (1.0 + uHover * 0.58 + uBurst * 0.82);
 
-        // Sub-role A: Molten 22k Liquid-Gold & Chrome 45° PCB Differential Traces & Bond Wires
+        // Sub-role A: Molten 22k Liquid-Gold & Copper 45° PCB Differential Traces
         if (vUv.y < 0.30) {
-          vec3 goldAlloy = mix(uPrimary, vec3(0.98, 0.80, 0.42), 0.35);
+          vec3 goldAlloy = mix(uPrimary, vec3(0.98, 0.78, 0.38), 0.38);
           vec3 moltenGold = tintAnodizedLiquidMetal(goldAlloy, uQuaternary, env.x, env.y, fresnel, uIsLight);
           float pulsePhase = (1.0 - uReducedMotion) * uTime * 3.8;
           float tracePulse = pow(0.5 + 0.5 * sin(vUv.x * 12.0 - pulsePhase), 6.0) * uVoiceEnergy;
@@ -434,9 +539,9 @@ export function createDendriteTraceShaderParams(opts: {
           return;
         }
 
-        // Sub-role B: Anodized Regional Liquid-Metal & Mirror-Platinum Micro-Ferrule Coupler Housings
+        // Sub-role B: Anodized CPO Coupler Housings & Perimeter Landing Ring
         if (vUv.y < 0.52) {
-          vec3 housingBase = mix(uQuaternary * 0.85, uAccent, 0.45);
+          vec3 housingBase = mix(uQuaternary * 0.75, uAccent, 0.45);
           vec3 couplerMetal = tintAnodizedLiquidMetal(housingBase, vec3(0.92, 0.95, 1.0), env.x, env.y, fresnel, uIsLight);
           float exitAperture = smoothstep(0.84, 0.98, vUv.x) + smoothstep(0.08, 0.0, abs(vUv.x - 0.5)) * 0.55;
           vec3 lit = couplerMetal * (0.96 + uHover * 0.2) + normalizeAnodizedAlloy(uAccent) * bevelGlint * 0.55;
@@ -445,31 +550,54 @@ export function createDendriteTraceShaderParams(opts: {
           return;
         }
 
-        // Sub-role C: Prismatic Liquid-Glass Optical Fiber Ribbon + Hairline Core + Etched Musical Steps
-        float fiberCore = pow(ndv, 4.4);
-        float edgeRim = fresnel * 0.76;
+        // Sub-role C: Inner Laser Filaments (opaque-bus) vs. Laminar Crystal Ribbon Cladding (crystal-ribbon)
         float stepCoord = vUv.x * max(1.0, uStepsPerLink);
         float stepCell = fract(stepCoord);
-
         float etchedStep = smoothstep(0.88, 0.98, 1.0 - abs(stepCell - 0.5) * 2.0);
         float dPulse = abs(fract(stepCoord - uStepFrac) - 0.5);
         float stepPulse = exp(-dPulse * dPulse * 38.0) * uVoiceEnergy;
-
         float tipPrism = smoothstep(0.95, 1.0, vUv.x);
+
         vec3 alloyAccent = normalizeAnodizedAlloy(uAccent);
         vec3 dichroicRim = normalizeAnodizedAlloy(uSecondary);
-        vec3 cladding = mix(vec3(0.018, 0.020, 0.030), vec3(0.08, 0.10, 0.15), uIsLight) +
-          mix(dichroicRim, uQuaternary, 0.45) * env.x * 0.26 +
-          vec3(1.12, 1.14, 1.18) * env.y * 0.52;
-        vec3 fiberTint = mix(alloyAccent, dichroicRim, fresnel * 0.65);
 
+        if (uIsRibbonPass < 0.5) {
+          vec3 coreGlow = mix(alloyAccent, vec3(1.42), 0.38) * (0.52 + stepPulse * 0.95 + etchedStep * 0.25) * gain;
+          coreGlow += mix(alloyAccent, vec3(1.48), 0.45) * tipPrism * (0.55 + uStepArrival * 0.65) * gain;
+          gl_FragColor = vec4(coreGlow, 1.0);
+          return;
+        }
+
+        // Translucent Crystal Ribbon Cladding (0.22 Dark / 0.30 Light troughs, 0.86 Fresnel/crest, Cauchy sheen)
+        float cauchyEdge = pow(fresnel, 1.15);
+        vec3 cauchySheen = vec3(
+          smoothstep(0.15, 0.85, cauchyEdge + env.y * 0.35),
+          smoothstep(0.22, 0.92, cauchyEdge + env.x * 0.22),
+          smoothstep(0.28, 0.96, cauchyEdge + env.y * 0.45)
+        ) * mix(alloyAccent, dichroicRim, 0.55) * 0.42;
+
+        vec3 beerClad = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.32, fresnel, uIsLight);
+        vec3 specCrest = vec3(1.36, 1.38, 1.44) * pow(env.y, 1.3) * mix(0.65, 0.35, uIsLight);
         vec3 color =
-          cladding +
-          fiberTint * (fiberCore * 0.48 + edgeRim * 0.42) * gain +
-          mix(fiberTint, vec3(1.42), 0.42) * (stepPulse * 0.95 + etchedStep * 0.30) * gain +
-          mix(alloyAccent, vec3(1.48), 0.48) * tipPrism * (0.65 + uStepArrival * 0.65) * gain;
+          beerClad * 0.68 +
+          cauchySheen +
+          specCrest +
+          mix(alloyAccent, vec3(1.38), 0.40) * (stepPulse * 0.72 + etchedStep * 0.24) * gain +
+          mix(alloyAccent, vec3(1.44), 0.45) * tipPrism * (0.48 + uStepArrival * 0.58) * gain;
 
-        gl_FragColor = vec4(color, 1.0);
+        float alpha = computeCrystalShellAlpha(
+          env.y,
+          fresnel,
+          bevelGlint,
+          0.22,
+          0.30,
+          0.0,
+          uIsLight,
+          vis
+        );
+        alpha = clamp(max(alpha, stepPulse * 0.45 * vis), 0.0, 0.88);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(color, alpha);
       }
     `,
   };
@@ -484,7 +612,11 @@ export function createMicroHardwareShaderParams(
   accentHex = palette.primary,
   secondaryHex = palette.secondary
 ): ShaderMaterialParameters {
+  const isSmd = mode === "smd";
   return {
+    transparent: isSmd,
+    depthWrite: !isSmd,
+    blending: NormalBlending,
     side: FrontSide,
     uniforms: {
       uTime: { value: 0 },
@@ -540,7 +672,8 @@ export function createMicroHardwareShaderParams(
 
       void main() {
         float vis = uReveal * uNodeReveal;
-        if (vis < 0.995) {
+        if (vis < 0.015) discard;
+        if (uIsBga > 0.5 && vis < 0.995) {
           float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (h > vis) discard;
         }
@@ -561,12 +694,14 @@ export function createMicroHardwareShaderParams(
           vec3 moltenGold = tintAnodizedLiquidMetal(goldBase, uQuaternary, env.x, env.y, fresnel, uIsLight);
           gl_FragColor = vec4(moltenGold, 1.0);
         } else {
-          // Dark smoked-crystal micro-prism core + mirror-platinum chrome endcaps
+          // Smoked-crystal ceramic body (alpha 0.24-0.36) + mirror-platinum endcaps (alpha 0.98)
           float endcap = step(0.0068, abs(vLocalPos.x));
           float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
+          vec3 beerBody = evalBeerLambertCrystalTint(uSecondary, uAccent, 0.42, fresnel, uIsLight);
           vec3 crystalPrism =
-            tintAnodizedLiquidMetal(uSecondary, uAccent, env.x * 0.65, env.y * 0.52, fresnel, uIsLight) +
-            normalizeAnodizedAlloy(uAccent) * (0.14 + fresnel * 0.24);
+            beerBody * 0.72 +
+            tintAnodizedLiquidMetal(uSecondary, uAccent, env.x * 0.65, env.y * 0.55, fresnel, uIsLight) * 0.45 +
+            normalizeAnodizedAlloy(uAccent) * (0.14 + fresnel * 0.34);
           vec3 platinumCap = tintAnodizedLiquidMetal(
             uQuaternary,
             vec3(0.95, 0.97, 1.0),
@@ -576,7 +711,10 @@ export function createMicroHardwareShaderParams(
             uIsLight
           );
           vec3 mat = mix(crystalPrism, platinumCap, endcap) + vec3(1.08) * bevelGlint * 0.36;
-          gl_FragColor = vec4(mat, 1.0);
+          float bodyAlpha = clamp(mix(0.24, 0.36, uIsLight) + fresnel * 0.42 + env.y * 0.28, 0.20, 0.76);
+          float alpha = mix(bodyAlpha, 0.98, endcap) * smoothstep(0.02, 0.85, vis);
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(mat, alpha);
         }
       }
     `,
@@ -593,7 +731,7 @@ export function createSynapticHaloPointShaderParams(opts: {
   return {
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    blending: opts.palette.isLight ? NormalBlending : AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
       uPixelRatio: { value: 1.5 },
@@ -636,9 +774,10 @@ export function createSynapticHaloPointShaderParams(opts: {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
         float glow = smoothstep(0.5, 0.05, d);
-        vec3 col = mix(uAccent, uQuaternary, vPhase * 0.45) * 1.3;
-        vec3 finalCol = mix(col, col * 0.72, uIsLight);
-        float alpha = glow * vPulse * mix(0.85, 0.7, uIsLight) * uReveal * uNodeReveal;
+        vec3 darkCol = mix(uAccent, uQuaternary, vPhase * 0.45) * 1.3;
+        vec3 lightInk = mix(uAccent * 0.72, uQuaternary * 0.64, vPhase * 0.45);
+        vec3 finalCol = mix(darkCol, lightInk, uIsLight);
+        float alpha = glow * vPulse * mix(0.85, 0.78, uIsLight) * uReveal * uNodeReveal;
         gl_FragColor = vec4(finalCol, alpha);
       }
     `,
@@ -658,7 +797,7 @@ export function createAxonCoreShaderParams(
   return {
     transparent: true,
     depthWrite: false,
-    blending: isSheath ? NormalBlending : AdditiveBlending,
+    blending: isSheath || palette.isLight ? NormalBlending : AdditiveBlending,
     side: isSheath ? FrontSide : DoubleSide,
     uniforms: {
       uTime: { value: 0 },
@@ -744,8 +883,14 @@ export function createAxonCoreShaderParams(
         vec3 cB = mix(uSecondary, uTertiary, smoothstep(0.4, 0.9, spectrum));
         vec3 axonTint = mix(cA, cB, 0.45);
 
-        vec3 color = axonTint * (0.44 + carrier * 0.85) * dynBoost * mix(1.12, 0.78, uIsLight);
-        float alpha = clamp((0.24 + core * 0.32 + carrier * 0.24) * mix(1.0, 0.85, uIsLight), 0.08, 0.72) * uReveal;
+        vec3 darkColor = axonTint * (0.44 + carrier * 0.85) * dynBoost * 1.12;
+        vec3 lightInk = axonTint * (0.36 + carrier * 0.56) * dynBoost * 0.64;
+        vec3 color = mix(darkColor, lightInk, uIsLight);
+        float alpha = clamp(
+          (0.24 + core * 0.32 + carrier * 0.24) * mix(1.0, 0.92, uIsLight),
+          mix(0.08, 0.14, uIsLight),
+          mix(0.72, 0.88, uIsLight)
+        ) * uReveal;
 
         gl_FragColor = vec4(color, alpha);
       }
@@ -896,7 +1041,7 @@ export function createActionPotentialPacketShaderParams(
   return {
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    blending: palette.isLight ? NormalBlending : AdditiveBlending,
     uniforms: {
       uBurstBoost: { value: 0 },
       uBurstRegion: { value: -1 },
@@ -980,11 +1125,12 @@ export function createActionPotentialPacketShaderParams(
         vec3 accent = pickAccent(vAccentIndex, uPrimary, uSecondary, uTertiary, uQuaternary, uQuinary);
         // Ghost notes stay rich in pure accent (< 1.05 bloom threshold); accented downbeats sparkle in HDR
         float hdrPeak = mix(0.86, 1.48, smoothstep(0.6, 1.0, vVelocity)) * vBoost;
-        vec3 col = mix(accent * 1.15, vec3(1.65), noseHotspot * 0.58 * vVelocity) * hdrPeak;
-        vec3 finalColor = mix(col, col * 0.72, uIsLight);
+        vec3 darkCol = mix(accent * 1.15, vec3(1.65), noseHotspot * 0.58 * vVelocity) * hdrPeak;
+        vec3 lightInk = mix(accent * 0.66, accent * 1.08, noseHotspot * 0.55 * vVelocity) * (0.85 + 0.35 * vBoost);
+        vec3 finalColor = mix(darkCol, lightInk, uIsLight);
 
         float alpha = clamp((wake * 0.75 + noseHotspot * 0.45) * (0.45 + 0.55 * centerCore) * vVelocity, 0.0, 0.96);
-        gl_FragColor = vec4(finalColor, alpha * mix(0.95, 0.85, uIsLight) * uReveal);
+        gl_FragColor = vec4(finalColor, alpha * mix(0.95, 0.92, uIsLight) * uReveal);
       }
     `,
   };
@@ -1039,10 +1185,14 @@ export function createBackplaneLatticeShaderParams(
         // Subtle bar-locked harmonic pulse running along structured backplane tracks
         float wave = pow(0.5 + 0.5 * sin(vTraceProgress * 12.566 - uBarPos * 6.28318), 6.0);
         vec3 baseTint = mix(uQuaternary, uSecondary, 0.32);
-        vec3 col = mix(baseTint, mix(uSecondary, uPrimary, 0.35), wave * 0.65) * mix(1.0, 0.72, uIsLight);
+        vec3 darkCol = mix(baseTint, mix(uSecondary, uPrimary, 0.35), wave * 0.65);
+        vec3 lightDraftInk = mix(uQuaternary, uSecondary, 0.24) * 0.52;
+        vec3 col = mix(darkCol, lightDraftInk, uIsLight);
 
-        float alpha = (0.09 + wave * 0.14) * distFade * radialFade * uReveal * mix(1.0, 0.85, uIsLight);
-        if (alpha < 0.008) discard;
+        float darkAlpha = (0.09 + wave * 0.14) * distFade * radialFade * uReveal;
+        float lightAlpha = (0.045 + wave * 0.035) * distFade * radialFade * uReveal;
+        float alpha = mix(darkAlpha, lightAlpha, uIsLight);
+        if (alpha < 0.006) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,

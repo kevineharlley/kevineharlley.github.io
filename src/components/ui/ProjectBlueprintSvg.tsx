@@ -88,9 +88,9 @@ function TopologyNode({
           y={y + 15}
           textAnchor="middle"
           className={`${ACCENT_SVG_TEXT[accent]} font-mono`}
-          fontSize="8.5"
+          fontSize="10"
           fontWeight="700"
-          letterSpacing="0.08em"
+          letterSpacing="0.06em"
         >
           {tag}
         </text>
@@ -100,7 +100,7 @@ function TopologyNode({
         y={labelY}
         textAnchor="middle"
         className="fill-fg-strong font-sans"
-        fontSize="10.5"
+        fontSize="11"
         fontWeight="600"
       >
         {label}
@@ -108,10 +108,10 @@ function TopologyNode({
       {sub && (
         <text
           x={cx}
-          y={y + h - 10}
+          y={y + h - 8.5}
           textAnchor="middle"
           className="fill-fg-muted font-mono"
-          fontSize="8.5"
+          fontSize="10"
         >
           {sub}
         </text>
@@ -158,29 +158,17 @@ function TopologyBadge({
   accent: Accent;
 }) {
   return (
-    <g>
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={20}
-        rx={10}
-        className={`fill-surface-2 ${ACCENT_SVG_STROKE[accent]}`}
-        strokeWidth={1}
-        strokeOpacity={0.65}
-      />
-      <text
-        x={x + w / 2}
-        y={y + 13}
-        textAnchor="middle"
-        className={`${ACCENT_SVG_TEXT[accent]} font-mono`}
-        fontSize="8.5"
-        fontWeight="600"
-        letterSpacing="0.05em"
-      >
-        {label}
-      </text>
-    </g>
+    <text
+      x={x + w / 2}
+      y={y + 14}
+      textAnchor="middle"
+      className={`${ACCENT_SVG_TEXT[accent]} font-mono`}
+      fontSize="10"
+      fontWeight="600"
+      letterSpacing="0.05em"
+    >
+      {label}
+    </text>
   );
 }
 
@@ -268,11 +256,11 @@ function renderTopology(
         <>
           <TopologyNode x={18} y={34} w={108} h={64} tag="STORE" label="Dive Telemetry" sub="Zero Re-Render" accent={accent} />
           <BusArrow d="M 126 66 L 148 66" markerId={markerId} accent={accent} />
-          <TopologyNode x={150} y={26} w={126} h={80} tag="WEBGL / R3F" label="Cortex + 8 Stops" sub="GLSL + Instancing" accent={accent} emphasized />
+          <TopologyNode x={150} y={26} w={126} h={80} tag="WEBGL / R3F" label="Cortex + 6 Stops" sub="GLSL + Instancing" accent={accent} emphasized />
           <BusArrow d="M 276 66 L 298 66" markerId={markerId} accent={accent} />
           <TopologyNode x={300} y={34} w={116} h={64} tag="SPATIAL HUD" label="5-Plane Stage" sub="Adaptive Shells" accent={accent} />
           <BusArrow d="M 416 66 L 438 66" markerId={markerId} accent={accent} />
-          <TopologyNode x={440} y={34} w={102} h={64} tag="DELIVERY" label="Static Export" sub="WCAG AA + Light/Dark" accent={accent} emphasized />
+          <TopologyNode x={440} y={34} w={102} h={64} tag="DELIVERY" label="Static Export" sub="WCAG AA · Themes" accent={accent} emphasized />
 
           <TopologyBadge x={44} y={140} w={216} label="CATMULL-ROM AXON SPLINE" accent={accent} />
           <TopologyBadge x={284} y={140} w={232} label="THEME-SYNCED SHADER UNIFORMS" accent={accent} />
@@ -340,7 +328,7 @@ export function ProjectBlueprintSvg({
 
   return (
     <div
-      className={`rounded-lg border border-border-subtle bg-surface-inset/50 p-2.5 sm:p-3 overflow-hidden ${className}`.trim()}
+      className={`rounded-lg bg-surface-inset/35 p-2 sm:p-2.5 overflow-hidden ${className}`.trim()}
     >
       <svg
         viewBox="0 0 560 190"

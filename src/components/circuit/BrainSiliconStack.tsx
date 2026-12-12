@@ -1,6 +1,6 @@
 "use client";
 
-// ── Cyber-Brain v2 Multi-Plane 3D Stack & 1,800-Node Volumetric Gyri Cloud ─
+// ── Cyber-Brain v3 Sculpted Bi-Hemispheric Crystal Cortex & 5-Bucket Optics ─
 // Named `three` imports only. Zero dynamic PointLights; 100% React 19 Compiler
 // safe (imperative uniform updates happen strictly through material refs).
 
@@ -8,6 +8,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { damp, damp3 } from "maath/easing";
 import { useEffect, useMemo, useRef } from "react";
 import {
+  AdditiveBlending,
   BufferGeometry,
   CatmullRomCurve3,
   CylinderGeometry,
@@ -15,11 +16,9 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
-  LineBasicMaterial,
   LinearSRGBColorSpace,
   Matrix4,
-  MeshBasicMaterial,
-  RingGeometry,
+  NormalBlending,
   SRGBColorSpace,
   ShaderMaterial,
   ShapeUtils,
@@ -36,31 +35,36 @@ import {
   CHIPLET_CONTOURS,
   GYRI_CLOUD_NODES,
   INTERPOSER_CONTOURS,
-  MEDIAL_RAIL_X,
   TSV_PADS,
+  centralSulcusY,
+  classifyCorticalDomain,
   cloudCanopyDomeHeight,
+  evalCerebellumDomeHeight,
+  evalSulcusDepth,
+  occipitalSulcusY,
   pointInPolygon,
   polygonEdgeDistance,
   seededRandom,
+  sylvianSulcusX,
   type ClosedBezierContour,
   type Point2D,
 } from "./brainContours";
 import {
   createCentralCoreShaderParams,
+  createCerebellumCrystalShaderParams,
   createCloudCanopyShaderParams,
   createCloudConstellationPointShaderParams,
   createCorticalDieShaderParams,
   createEndocraniumShaderParams,
   createInterposerGlassShaderParams,
-  createOpalMeniscusShaderParams,
   createPhotonicRibShaderParams,
   createPlaceholderTexture,
+  createSulcalFilamentShaderParams,
+  createThalamusInnerCoreShaderParams,
   createTsvPacketShaderParams,
   createTsvWaveguideShaderParams,
 } from "./brainShaders";
-import {
-  getTransientDiveState,
-} from "@/lib/brainDiveStore";
+import { getTransientDiveState } from "@/lib/brainDiveStore";
 import { sampleSymphonyClock } from "@/lib/symphonyStore";
 import {
   getThemePaletteSnapshot,
@@ -76,8 +80,9 @@ import {
 } from "./types";
 
 const PACKET_COUNT = 84;
+const TMP_HIT = new Vector3();
 
-// ── Spike-Free Conforming 3D Domed Silicon Wafer & Faceted Gem Builders ─────
+// ── Spike-Free Conforming 3D Sculpted Crystal Hemisphere & Gem Builders ────
 
 function signedArea2D(pts: readonly Point2D[]): number {
   let area = 0;
@@ -89,11 +94,6 @@ function signedArea2D(pts: readonly Point2D[]): number {
   return area * 0.5;
 }
 
-/**
- * Resamples a closed 2D contour into well-conditioned CCW segments bounded
- * strictly within `[minSpacing, maxEdge]` so boundary and interior triangulation
- * remain 1:1 watermarked without miter spikes or T-junctions.
- */
 function resampleClosedPolygon(
   points: readonly Point2D[],
   minSpacing: number,
@@ -121,7 +121,6 @@ function resampleClosedPolygon(
     deduped.reverse();
   }
 
-  // Split any rare boundary edge longer than maxEdge so Red-Green interior splits never fracture the boundary
   const out: Point2D[] = [];
   const count = deduped.length;
   for (let i = 0; i < count; i++) {
@@ -138,9 +137,9 @@ function resampleClosedPolygon(
 }
 
 /**
- * Builds a conforming manifold 3D domed wafer (`meshGeo`) and clean closed
- * perimeter loop (`edgeGeo`) directly from the resampled 2D contour—zero
- * `ExtrudeGeometry` bevel-miter explosions and zero T-junction seams.
+ * Builds a conforming manifold 3D sculpted crystal hemisphere or cerebellum (`meshGeo`)
+ * with Red-Green subdivision, finite-difference dome/sulcus normals, `aCapMask`,
+ * `aSulcusDepth`, and `aDomainIndex` (zero `edgeGeo` perimeter wireframes).
  */
 function buildDomedSiliconWaferGeometry(opts: {
   contour: ClosedBezierContour;
@@ -151,7 +150,9 @@ function buildDomedSiliconWaferGeometry(opts: {
   chamferWidth: number;
   maxTriEdge: number;
   isInterposer?: boolean;
-}): { meshGeo: BufferGeometry; edgeGeo: BufferGeometry } {
+  isCerebellum?: boolean;
+  insetFraction?: number;
+}): BufferGeometry {
   const {
     contour,
     centroid,
@@ -161,8 +162,19 @@ function buildDomedSiliconWaferGeometry(opts: {
     chamferWidth,
     maxTriEdge,
     isInterposer = false,
+    isCerebellum = false,
+    insetFraction = 0,
   } = opts;
-  const cleanRing = resampleClosedPolygon(contour.points, 0.055, maxTriEdge * 0.85);
+
+  const basePoints: Point2D[] =
+    insetFraction > 0
+      ? contour.points.map(([x, y]) => [
+          centroid[0] + (x - centroid[0]) * (1 - insetFraction),
+          centroid[1] + (y - centroid[1]) * (1 - insetFraction),
+        ])
+      : contour.points;
+
+  const cleanRing = resampleClosedPolygon(basePoints, 0.055, maxTriEdge * 0.85);
   const ringCount = cleanRing.length;
 
   const verts2D: Point2D[] = cleanRing.map(([x, y]) => [x, y]);
@@ -235,7 +247,6 @@ function buildDomedSiliconWaferGeometry(opts: {
         }
         nextTris.push([p0, m01, p2], [m01, p1, p2]);
       } else {
-        // 2 split edges: rotate so the single unsplit edge is (p2, p0)
         let p0 = a;
         let p1 = b;
         let p2 = c;
@@ -267,33 +278,53 @@ function buildDomedSiliconWaferGeometry(opts: {
     if (!anySplit) break;
   }
 
+  const evalDome = (sx: number, sy: number): number =>
+    isCerebellum ? evalCerebellumDomeHeight(sx, sy) : cloudCanopyDomeHeight(sx, sy);
+
+  const evalSulcus = (sx: number, sy: number): number => {
+    if (isInterposer) return 0;
+    if (isCerebellum) {
+      return 0.5 - 0.5 * Math.cos((sy + 3.12) * 20.0);
+    }
+    return evalSulcusDepth(sx, sy);
+  };
+
+  const evalDomainIdx = (sx: number, sy: number): number => {
+    if (isInterposer) return 0;
+    if (isCerebellum) return DOMAIN_INDEX_MAP.occipital;
+    return DOMAIN_INDEX_MAP[classifyCorticalDomain(sx, sy)];
+  };
+
   const evalTopZ = (sx: number, sy: number): number => {
     const edgeDist = polygonEdgeDistance([sx, sy], cleanRing);
     const tEdge = Math.max(0, Math.min(1, edgeDist / Math.max(0.008, chamferWidth)));
     const smoothChamfer = tEdge * tEdge * (3 - 2 * tEdge);
-    return baseLift + depth * (0.82 + 0.18 * smoothChamfer) + cloudCanopyDomeHeight(sx, sy) * domeScale;
+    return baseLift + depth * (0.82 + 0.18 * smoothChamfer) + evalDome(sx, sy) * domeScale;
   };
 
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const capMasks: number[] = [];
+  const sulcusDepths: number[] = [];
+  const domainIndices: number[] = [];
   const indices: number[] = [];
 
-  // 1. Top Cap Vertices with analytical dome normals & full capMask = 1.0 even on steep frontal slopes
-  const eps = 0.012;
+  const eps = 0.015;
   for (let i = 0; i < verts2D.length; i++) {
     const [sx, sy] = verts2D[i];
     const sz = evalTopZ(sx, sy);
     positions.push(sx, sy, sz);
     capMasks.push(1.0);
+    sulcusDepths.push(evalSulcus(sx, sy));
+    domainIndices.push(evalDomainIdx(sx, sy));
     uvs.push(
       (sx + BRAIN_HALF_EXTENT) / BRAIN_WORLD_SPAN,
       (sy + BRAIN_HALF_EXTENT) / BRAIN_WORLD_SPAN
     );
 
-    const dzdx = (cloudCanopyDomeHeight(sx + eps, sy) - cloudCanopyDomeHeight(sx - eps, sy)) * (domeScale / (2 * eps));
-    const dzdy = (cloudCanopyDomeHeight(sx, sy + eps) - cloudCanopyDomeHeight(sx, sy - eps)) * (domeScale / (2 * eps));
+    const dzdx = (evalDome(sx + eps, sy) - evalDome(sx - eps, sy)) * (domeScale / (2 * eps));
+    const dzdy = (evalDome(sx, sy + eps) - evalDome(sx, sy - eps)) * (domeScale / (2 * eps));
     const nx = -dzdx;
     const ny = -dzdy;
     const nz = 1.0;
@@ -305,7 +336,6 @@ function buildDomedSiliconWaferGeometry(opts: {
     indices.push(ia, ib, ic);
   }
 
-  // 2. Rounded Anatomical Margin & Ventral Undercut Skirt (4 rings on cortex, 2 rings on thin interposers)
   const skirtRings = isInterposer
     ? [
         { insetFrac: 0.0, zOffset: 0.0, nz: 0.25 },
@@ -332,7 +362,6 @@ function buildDomedSiliconWaferGeometry(opts: {
     const dy2 = next[1] - curr[1];
     const l2 = Math.max(1e-5, Math.hypot(dx2, dy2));
 
-    // Outward 2D normal for CCW contour = (dy, -dx)
     const nxRaw = dy1 / l1 + dy2 / l2;
     const nyRaw = -(dx1 / l1 + dx2 / l2);
     const nLen = Math.max(1e-5, Math.hypot(nxRaw, nyRaw));
@@ -342,6 +371,8 @@ function buildDomedSiliconWaferGeometry(opts: {
     const topZ = evalTopZ(curr[0], curr[1]);
     const u = (curr[0] + BRAIN_HALF_EXTENT) / BRAIN_WORLD_SPAN;
     const v = (curr[1] + BRAIN_HALF_EXTENT) / BRAIN_WORLD_SPAN;
+    const sulc = evalSulcus(curr[0], curr[1]);
+    const domIdx = evalDomainIdx(curr[0], curr[1]);
 
     for (let r = 0; r < ringSteps; r++) {
       const specRing = skirtRings[r];
@@ -352,6 +383,8 @@ function buildDomedSiliconWaferGeometry(opts: {
       const xyScale = Math.sqrt(Math.max(0.05, 1 - specRing.nz * specRing.nz));
       positions.push(rx, ry, rz);
       capMasks.push(r === 0 ? 0.32 : 0.0);
+      sulcusDepths.push(sulc);
+      domainIndices.push(domIdx);
       normals.push(nx2 * xyScale, ny2 * xyScale, specRing.nz);
       uvs.push(u, v);
     }
@@ -374,26 +407,11 @@ function buildDomedSiliconWaferGeometry(opts: {
   meshGeo.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   meshGeo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
   meshGeo.setAttribute("aCapMask", new Float32BufferAttribute(capMasks, 1));
+  meshGeo.setAttribute("aSulcusDepth", new Float32BufferAttribute(sulcusDepths, 1));
+  meshGeo.setAttribute("aDomainIndex", new Float32BufferAttribute(domainIndices, 1));
   meshGeo.setIndex(indices);
 
-  // 3. Clean Closed 3D Perimeter Rim Line (zero interior triangle streaks)
-  const edgePositions = new Float32Array(ringCount * 6);
-  for (let i = 0; i < ringCount; i++) {
-    const a = cleanRing[i];
-    const b = cleanRing[(i + 1) % ringCount];
-    const az = evalTopZ(a[0], a[1]) + 0.0025;
-    const bz = evalTopZ(b[0], b[1]) + 0.0025;
-    edgePositions[i * 6] = a[0];
-    edgePositions[i * 6 + 1] = a[1];
-    edgePositions[i * 6 + 2] = az;
-    edgePositions[i * 6 + 3] = b[0];
-    edgePositions[i * 6 + 4] = b[1];
-    edgePositions[i * 6 + 5] = bz;
-  }
-  const edgeGeo = new BufferGeometry();
-  edgeGeo.setAttribute("position", new Float32BufferAttribute(edgePositions, 3));
-
-  return { meshGeo, edgeGeo };
+  return meshGeo;
 }
 
 /** Merges simple indexed/non-indexed meshes (position/normal/uv) into 1 draw call. */
@@ -445,20 +463,6 @@ function mergeSimpleMeshGeos(geos: BufferGeometry[]): BufferGeometry {
   return out;
 }
 
-/** Builds a dome-conforming 3D longitudinal fissure rail along `z ∈ [zStart, zEnd]`. */
-function buildCurvedFissureRailGeo(zStart: number, zEnd: number): BufferGeometry {
-  const pts: Vector3[] = [];
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const wz = zStart + (zEnd - zStart) * t;
-    const wy = cloudCanopyDomeHeight(MEDIAL_RAIL_X, -wz) + 0.085;
-    pts.push(new Vector3(0, wy, wz));
-  }
-  const curve = new CatmullRomCurve3(pts, false, "centripetal", 0.5);
-  return new TubeGeometry(curve, 24, 0.011, 8, false);
-}
-
 /** Recessed Bilateral Inner Sub-Cortical Silicon Endocranium keeping longitudinal fissure open. */
 function buildSubcorticalEndocraniumGeometry(): BufferGeometry {
   const parts: BufferGeometry[] = [];
@@ -470,14 +474,13 @@ function buildSubcorticalEndocraniumGeometry(): BufferGeometry {
       const ux = posAttr.getX(i);
       const uy = posAttr.getY(i);
       const uz = posAttr.getZ(i);
-      // Map u in [-1, 1] -> [0, 1] across each bilateral hemisphere (`|sx| >= 0.22`)
       const halfSpan = (ux + 1) * 0.5;
-      const sx = sign * (0.22 + halfSpan * 2.46);
-      const sy = -uz * 3.24 + 0.14;
+      const sx = sign * (0.20 + halfSpan * 2.42);
+      const sy = -uz * 3.20 + 0.14;
       const wy =
         uy >= 0
-          ? Math.max(-0.08, uy * (0.22 + cloudCanopyDomeHeight(sx, sy) * 0.54))
-          : uy * 0.30;
+          ? Math.max(-0.06, uy * (0.24 + cloudCanopyDomeHeight(sx, sy) * 0.56))
+          : uy * 0.28;
       posAttr.setXYZ(i, sx, wy, -sy);
     }
     posAttr.needsUpdate = true;
@@ -491,104 +494,84 @@ function buildSubcorticalEndocraniumGeometry(): BufferGeometry {
     const ux = stPos.getX(i);
     const uy = stPos.getY(i);
     const uz = stPos.getZ(i);
-    stPos.setXYZ(i, ux * 0.72, uy * 0.22 + 0.22, uz * 0.76 - 0.04);
+    stPos.setXYZ(i, ux * 0.58, uy * 0.20 + 0.22, uz * 0.68 - 0.04);
   }
   stPos.needsUpdate = true;
   subThalamic.computeVertexNormals();
   parts.push(subThalamic);
 
-  const cerebellarCore = new SphereGeometry(1, 28, 16);
-  const cbPos = cerebellarCore.getAttribute("position");
-  for (let i = 0; i < cbPos.count; i++) {
-    const ux = cbPos.getX(i);
-    const uy = cbPos.getY(i);
-    const uz = cbPos.getZ(i);
-    const sx = ux * 1.48;
-    const sy = -uz * 0.44 - 3.92;
-    const wy = uy >= 0 ? uy * 0.22 - 0.04 : uy * 0.26 - 0.08;
-    cbPos.setXYZ(i, sx, wy, -sy);
-  }
-  cbPos.needsUpdate = true;
-  cerebellarCore.computeVertexNormals();
-  parts.push(cerebellarCore);
-
   return mergeSimpleMeshGeos(parts);
 }
 
-/** 12 curved 3D photonic bridge ribs spanning sulcal clefts, corpus callosum & cerebellar peduncles. */
-function buildPhotonicBridgeRibsGeometry(): BufferGeometry {
-  const ribDefs: [number, number, number, number, number][] = [
-    // Corpus callosum left <-> right arches across central fissure
-    [-1.15, -2.15, 1.15, -2.15, -0.06],
-    [-1.08, -1.25, 1.08, -1.25, -0.02],
-    [-1.08, 1.05, 1.08, 1.05, -0.02],
-    [-1.12, 2.05, 1.12, 2.05, -0.06],
-    // Central & occipital sulcal bridges (bilateral)
-    [0.95, -1.35, 1.35, -0.82, 0.0],
-    [-0.95, -1.35, -1.35, -0.82, 0.0],
-    [0.85, 1.45, 1.25, 2.08, 0.0],
-    [-0.85, 1.45, -1.25, 2.08, 0.0],
-    // Cerebello-occipital peduncle arches descending to tucked 3D cerebellum
-    [0.45, 2.85, 0.58, 3.92, -0.14],
-    [-0.45, 2.85, -0.58, 3.92, -0.14],
-    [1.08, 2.72, 1.22, 3.85, -0.16],
-    [-1.08, 2.72, -1.22, 3.85, -0.16],
-  ];
-
-  const tubes = ribDefs.map(([x0, z0, x1, z1, archBias]) => {
-    const p0 = new Vector3(x0, cloudCanopyDomeHeight(x0, -z0) * 0.68 - 0.05 + archBias, z0);
-    const p2 = new Vector3(x1, cloudCanopyDomeHeight(x1, -z1) * 0.68 - 0.05 + archBias, z1);
-    const xm = (x0 + x1) * 0.5;
-    const zm = (z0 + z1) * 0.5;
-    const pm = new Vector3(xm, cloudCanopyDomeHeight(xm, -zm) * 0.78 + 0.06 + archBias, zm);
+/**
+ * 4 subtle recessed sub-cortical Corpus Callosum photonic arches (`y ≈ 0.22–0.26`)
+ * tucked underneath the translucent medial cortex and thalamic cleft (Bucket 0).
+ */
+function buildCallosalArchesGeometry(): BufferGeometry {
+  const zOffsets = [-0.46, -0.14, 0.18, 0.48];
+  const tubes = zOffsets.map((wz) => {
+    const p0 = new Vector3(-0.82, 0.16, wz);
+    const pm = new Vector3(0.0, 0.26, wz);
+    const p2 = new Vector3(0.82, 0.16, wz);
     const curve = new CatmullRomCurve3([p0, pm, p2], false, "centripetal", 0.5);
-    return new TubeGeometry(curve, 18, 0.024, 8, false);
+    return new TubeGeometry(curve, 16, 0.016, 8, false);
   });
+  return mergeSimpleMeshGeos(tubes);
+}
+
+/**
+ * Delicate valley-hugging sulcal light-filaments (`r = 0.008`) nestled inside the
+ * Central, Parieto-occipital, and Sylvian sulcus canyon floors (Bucket 1).
+ */
+function buildSulcalFilamentsGeometry(): BufferGeometry {
+  const tubes: BufferGeometry[] = [];
+
+  for (const sign of [-1, 1] as const) {
+    // Central sulcus filament
+    const cPts: Vector3[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const sx = sign * (0.42 + (i / 14) * 2.22);
+      const sy = centralSulcusY(Math.abs(sx));
+      cPts.push(new Vector3(sx, cloudCanopyDomeHeight(sx, sy) + 0.012, -sy));
+    }
+    tubes.push(new TubeGeometry(new CatmullRomCurve3(cPts, false, "centripetal", 0.5), 20, 0.008, 6, false));
+
+    // Parieto-occipital sulcus filament
+    const oPts: Vector3[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const sx = sign * (0.32 + (i / 14) * 2.10);
+      const sy = occipitalSulcusY(Math.abs(sx));
+      oPts.push(new Vector3(sx, cloudCanopyDomeHeight(sx, sy) + 0.012, -sy));
+    }
+    tubes.push(new TubeGeometry(new CatmullRomCurve3(oPts, false, "centripetal", 0.5), 20, 0.008, 6, false));
+
+    // Sylvian lateral sulcus filament
+    const sPts: Vector3[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const sy = -1.45 + (i / 12) * 2.45;
+      const sx = sign * sylvianSulcusX(sy);
+      sPts.push(new Vector3(sx, cloudCanopyDomeHeight(sx, sy) + 0.012, -sy));
+    }
+    tubes.push(new TubeGeometry(new CatmullRomCurve3(sPts, false, "centripetal", 0.5), 18, 0.008, 6, false));
+  }
 
   return mergeSimpleMeshGeos(tubes);
 }
 
-/** Anatomical Black-Opal outer crystal meniscus conforming tightly to cortical chiplets + cerebellum. */
-function buildOuterMeniscusShellGeometry(): BufferGeometry {
-  const shells: BufferGeometry[] = [];
-
-  for (const c of CHIPLET_CONTOURS) {
-    if (c.id === "hub-callosum") continue;
-    const isCerebellum = c.id === "brainstem-uplink";
-    const { meshGeo, edgeGeo } = buildDomedSiliconWaferGeometry({
-      contour: c.contour,
-      centroid: c.centroid,
-      depth: isCerebellum ? 0.14 : 0.13,
-      domeScale: 1.03,
-      baseLift: isCerebellum ? -0.17 : 0.055,
-      chamferWidth: 0.085,
-      maxTriEdge: 0.22,
-    });
-    edgeGeo.dispose();
-    meshGeo.rotateX(-Math.PI / 2);
-    shells.push(meshGeo);
-  }
-
-  return mergeSimpleMeshGeos(shells);
-}
-
 /**
- * Builds the precision 8-fold brilliant-cut Black-Opal silicon diamond gem
- * with faceted table/crown/girdle/pavilion, crown ridge wireframe, and octagonal bezel.
+ * Fusiform-octagonal Black-Opal crystal gem (`|sx| <= 0.36, |sy| <= 0.56`) + inset
+ * inner bronze-plum star-core geometry recessed cleanly inside the thalamic cleft.
  */
 function buildBlackOpalFacetedGemGeometry(): {
   gemGeo: BufferGeometry;
-  ridgeGeo: BufferGeometry;
-  bezelRingGeo: BufferGeometry;
-  bezelEdgeGeo: BufferGeometry;
+  innerCoreGeo: BufferGeometry;
 } {
-  const rx = 0.44;
-  const rz = 0.46;
+  const rx = 0.35;
+  const rz = 0.54;
   const ringPoint = (angle: number, scale: number, y: number): [number, number, number] => {
-    // Super-octagonal radial profile aligning 45° diamond axes with `hub-callosum`
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    const diagBoost = 1 - 0.14 * Math.abs(Math.sin(angle * 2));
+    const diagBoost = 1 - 0.12 * Math.abs(Math.sin(angle * 2));
     return [c * rx * scale * diagBoost, y, s * rz * scale * diagBoost];
   };
 
@@ -622,67 +605,26 @@ function buildBlackOpalFacetedGemGeometry(): {
     const t0 = tablePts[i];
     const t1 = tablePts[next];
     const s0 = starPts[i];
-    const sPrev = starPts[(i - 1 + segments) % segments];
     const g0 = girdlePts[i];
     const g1 = girdlePts[next];
 
-    // Flat top octagonal table (CCW viewed from +Y -> -Z crosses to +X -> upward normal)
     pushTri(tableCenter, t1, t0);
-    // Star crown facet
     pushTri(t0, t1, s0);
-    // Upper kite facet corners
     pushTri(t0, s0, g0);
     pushTri(t1, g1, s0);
-    // Outer girdle crown triangle
     pushTri(s0, g1, g0);
-    // Lower pavilion facet to culet
     pushTri(g0, g1, culetApex);
-    void sPrev;
   }
 
   const gemGeo = new BufferGeometry();
   gemGeo.setAttribute("position", new Float32BufferAttribute(triVerts, 3));
   gemGeo.computeVertexNormals();
 
-  // Sharp facet ridge lines along crown & table edges
-  const ridgeSegs: number[] = [];
-  const pushEdge = (a: [number, number, number], b: [number, number, number]) => {
-    ridgeSegs.push(a[0], a[1] + 0.002, a[2], b[0], b[1] + 0.002, b[2]);
-  };
-  for (let i = 0; i < segments; i++) {
-    const next = (i + 1) % segments;
-    pushEdge(tablePts[i], tablePts[next]);
-    pushEdge(girdlePts[i], girdlePts[next]);
-    pushEdge(tablePts[i], starPts[i]);
-    pushEdge(tablePts[next], starPts[i]);
-    pushEdge(starPts[i], girdlePts[i]);
-    pushEdge(starPts[i], girdlePts[next]);
-  }
-  const ridgeGeo = new BufferGeometry();
-  ridgeGeo.setAttribute("position", new Float32BufferAttribute(ridgeSegs, 3));
+  const innerCoreGeo = gemGeo.clone();
+  innerCoreGeo.scale(0.58, 0.58, 0.58);
+  innerCoreGeo.computeVertexNormals();
 
-  const bezelRingGeo = new RingGeometry(0.45, 0.525, 8, 1);
-  bezelRingGeo.rotateX(-Math.PI / 2);
-
-  const bezelSegs: number[] = [];
-  for (let i = 0; i < segments; i++) {
-    const a0 = (i / segments) * Math.PI * 2 + Math.PI / 8;
-    const a1 = (((i + 1) % segments) / segments) * Math.PI * 2 + Math.PI / 8;
-    for (const r of [0.45, 0.525]) {
-      bezelSegs.push(
-        Math.cos(a0) * r,
-        0.002,
-        Math.sin(a0) * r,
-        Math.cos(a1) * r,
-        0.002,
-        Math.sin(a1) * r
-      );
-    }
-  }
-  const bezelEdgeGeo = new BufferGeometry();
-  bezelEdgeGeo.setAttribute("position", new Float32BufferAttribute(bezelSegs, 3));
-
-  return { gemGeo, ridgeGeo, bezelRingGeo, bezelEdgeGeo };
+  return { gemGeo, innerCoreGeo };
 }
 
 /**
@@ -699,7 +641,7 @@ function buildSplitDomedCanopyGeometry(gridRes = 56): BufferGeometry {
   );
 
   const stride = gridRes + 1;
-  const insideHemi = new Int8Array(stride * stride); // 0 = outside, 1 = right, -1 = left
+  const insideHemi = new Int8Array(stride * stride);
 
   for (let iy = 0; iy <= gridRes; iy++) {
     const v = iy / gridRes;
@@ -731,7 +673,6 @@ function buildSplitDomedCanopyGeometry(gridRes = 56): BufferGeometry {
       const hc = insideHemi[c];
       const hd = insideHemi[d];
 
-      // Never bridge triangles across opposite hemispheres (preserves open fissure!)
       const hasLeft = ha < 0 || hb < 0 || hc < 0 || hd < 0;
       const hasRight = ha > 0 || hb > 0 || hc > 0 || hd > 0;
       if ((hasLeft || hasRight) && !(hasLeft && hasRight)) {
@@ -781,23 +722,19 @@ export function BrainSiliconStack({
   const interposerBGroupRef = useRef<Group>(null);
   const cloudGroupRef = useRef<Group>(null);
   const coreCrystalRef = useRef<Group>(null);
-  const chipletGroupRefs = useRef<(Group | null)[]>([]);
   const waveguideInstRef = useRef<InstancedMesh>(null);
   const packetInstRef = useRef<InstancedMesh>(null);
 
   // Material refs (imperatively mutated in effects & useFrame — never during render)
   const dieMatRefs = useRef<(ShaderMaterial | null)[]>([]);
-  const dieEdgeMatRefs = useRef<(LineBasicMaterial | null)[]>([]);
-  const centralCoreMatRef = useRef<ShaderMaterial>(null);
-  const gemRidgeMatRef = useRef<LineBasicMaterial>(null);
-  const bezelRingMatRef = useRef<MeshBasicMaterial>(null);
-  const bezelEdgeMatRef = useRef<LineBasicMaterial>(null);
+  const cerebellumCoreMatRef = useRef<ShaderMaterial>(null);
+  const centralCoreInnerMatRef = useRef<ShaderMaterial>(null);
+  const centralCoreBackMatRef = useRef<ShaderMaterial>(null);
+  const centralCoreFrontMatRef = useRef<ShaderMaterial>(null);
   const endocraniumMatRef = useRef<ShaderMaterial>(null);
-  const bridgeRibsMatRef = useRef<ShaderMaterial>(null);
-  const meniscusMatRef = useRef<ShaderMaterial>(null);
-  const twinRailMatRefs = useRef<(MeshBasicMaterial | null)[]>([]);
+  const callosalArchesMatRef = useRef<ShaderMaterial>(null);
+  const sulcalFilamentsMatRef = useRef<ShaderMaterial>(null);
   const interposerMatRefs = useRef<(ShaderMaterial | null)[]>([]);
-  const interposerEdgeMatRefs = useRef<(LineBasicMaterial | null)[]>([]);
   const waveguideMatRef = useRef<ShaderMaterial>(null);
   const packetMatRef = useRef<ShaderMaterial>(null);
   const canopyMatRef = useRef<ShaderMaterial>(null);
@@ -811,10 +748,9 @@ export function BrainSiliconStack({
     scroll: 0,
     diveFade: 0,
     hoverBoost: 0,
-    chipletHover: new Float32Array(CHIPLET_CONTOURS.length),
+    domainHover: new Float32Array(CHIPLET_CONTOURS.length),
   });
 
-  // Sync latest React props into refs & trigger demand render if paused
   useEffect(() => {
     externalDomainRef.current = activeDomainId;
     invalidate();
@@ -830,54 +766,69 @@ export function BrainSiliconStack({
     const normalPlaceholder = createPlaceholderTexture(128, 128, 255, 255);
     const canopyPlaceholder = createPlaceholderTexture(43, 232, 201, 0);
 
-    // 1. Stratum 0: 10 Spike-Free Sculpted ~5x High-Arch 3D Cortical Lobes + Tucked Cerebellum
+    // 1. Unified Bi-Hemispheric Crystal Cortex + Tucked Bilateral Cerebellum
     const chiplets = CHIPLET_CONTOURS.map((spec) => {
-      const dieDepth =
-        spec.id === "hub-callosum" ? 0.13 : spec.id === "brainstem-uplink" ? 0.19 : 0.17;
-      const baseLift = spec.id === "brainstem-uplink" ? -0.22 : 0;
-      const { meshGeo: dieGeo, edgeGeo } = buildDomedSiliconWaferGeometry({
+      const isCerebellum = spec.id === "cerebellum";
+      const dieGeo = buildDomedSiliconWaferGeometry({
         contour: spec.contour,
         centroid: spec.centroid,
-        depth: dieDepth,
+        depth: isCerebellum ? 0.14 : 0.16,
         domeScale: 1.0,
-        baseLift,
-        chamferWidth: 0.056,
-        maxTriEdge: 0.15,
+        baseLift: isCerebellum ? -0.02 : 0.0,
+        chamferWidth: isCerebellum ? 0.048 : 0.062,
+        maxTriEdge: isCerebellum ? 0.135 : 0.115,
+        isCerebellum,
       });
       const accentHex = resolveAccentHex(spec.accent, initialPalette);
-      const shaderParams = createCorticalDieShaderParams({
-        albedoMap: albedoPlaceholder,
-        maskMap: maskPlaceholder,
-        normalMap: normalPlaceholder,
-        accentHex,
-        palette: initialPalette,
-      });
-      return { spec, dieGeo, edgeGeo, accentHex, shaderParams };
+      const shaderParams = isCerebellum
+        ? createCerebellumCrystalShaderParams({
+            maskMap: maskPlaceholder,
+            normalMap: normalPlaceholder,
+            palette: initialPalette,
+          })
+        : createCorticalDieShaderParams({
+            albedoMap: albedoPlaceholder,
+            maskMap: maskPlaceholder,
+            normalMap: normalPlaceholder,
+            accentHex,
+            palette: initialPalette,
+          });
+      return { spec, dieGeo, accentHex, shaderParams, isCerebellum };
     });
 
-    // 2. Recessed Thalamic Saddle Gem + Bezel + Curved Dome-Conforming Fissure Rails
-    const coreSaddleY = cloudCanopyDomeHeight(0, 0.04) + 0.14;
-    const {
-      gemGeo: thalamusCrystalGeo,
-      ridgeGeo: gemRidgeGeo,
-      bezelRingGeo: coreApertureGeo,
-      bezelEdgeGeo,
-    } = buildBlackOpalFacetedGemGeometry();
-    const anteriorRailGeo = buildCurvedFissureRailGeo(-3.45, -1.12);
-    const posteriorRailGeo = buildCurvedFissureRailGeo(1.06, 3.35);
-    const centralCoreShaderParams = createCentralCoreShaderParams(initialPalette);
+    const cerebellumSpec = CHIPLET_CONTOURS.find((c) => c.id === "cerebellum")!;
+    const cerebellumCoreGeo = buildDomedSiliconWaferGeometry({
+      contour: cerebellumSpec.contour,
+      centroid: cerebellumSpec.centroid,
+      depth: 0.12,
+      domeScale: 0.90,
+      baseLift: -0.035,
+      chamferWidth: 0.042,
+      maxTriEdge: 0.145,
+      isCerebellum: true,
+      insetFraction: 0.10,
+    });
+    const cerebellumCoreShaderParams = createPhotonicRibShaderParams(initialPalette);
 
-    // 2B. Unifying 3D Volume Elements: Recessed Sub-Cortical Endocranium + 12 Photonic Bridge Ribs + Black-Opal Meniscus
+    // 2. Recessed Thalamic Jewel Core (Bucket 0 Inner + Bucket 2 BackSide + Bucket 3 FrontSide)
+    const coreSaddleY = 0.38;
+    const { gemGeo: thalamusCrystalGeo, innerCoreGeo: thalamusInnerCoreGeo } =
+      buildBlackOpalFacetedGemGeometry();
+    const centralCoreInnerShaderParams = createThalamusInnerCoreShaderParams(initialPalette);
+    const centralCoreBackShaderParams = createCentralCoreShaderParams(initialPalette, "back");
+    const centralCoreFrontShaderParams = createCentralCoreShaderParams(initialPalette, "front");
+
+    // 2B. Sub-Cortical Endocranium + Recessed Callosal Arches + Valley Sulcal Filaments
     const endocraniumGeo = buildSubcorticalEndocraniumGeometry();
     const endocraniumShaderParams = createEndocraniumShaderParams(initialPalette);
-    const bridgeRibsGeo = buildPhotonicBridgeRibsGeometry();
-    const bridgeRibsShaderParams = createPhotonicRibShaderParams(initialPalette);
-    const meniscusShellGeo = buildOuterMeniscusShellGeometry();
-    const meniscusShaderParams = createOpalMeniscusShaderParams(initialPalette);
+    const callosalArchesGeo = buildCallosalArchesGeometry();
+    const callosalArchesShaderParams = createPhotonicRibShaderParams(initialPalette);
+    const sulcalFilamentsGeo = buildSulcalFilamentsGeometry();
+    const sulcalFilamentsShaderParams = createSulcalFilamentShaderParams(initialPalette);
 
     // 3. 4 Split-Hemisphere Domed Translucent Crystal Glass Interposers (flush at scroll 0)
     const interposers = INTERPOSER_CONTOURS.map((spec) => {
-      const { meshGeo: geo, edgeGeo } = buildDomedSiliconWaferGeometry({
+      const geo = buildDomedSiliconWaferGeometry({
         contour: spec.contour,
         centroid: spec.contour.points[0] ?? [0, 0],
         depth: spec.thickness,
@@ -887,17 +838,15 @@ export function BrainSiliconStack({
         isInterposer: true,
       });
       const layerPhase = spec.tier === "A" ? 0.0 : 0.5;
-      const rimHex =
-        spec.tier === "A" ? initialPalette.tertiary : initialPalette.secondary;
       const shaderParams = createInterposerGlassShaderParams({
         maskMap: maskPlaceholder,
         layerPhase,
         palette: initialPalette,
       });
-      return { spec, geo, edgeGeo, rimHex, shaderParams };
+      return { spec, geo, shaderParams };
     });
 
-    // 4. Pinpoint Vertical TSV Waveguides & Bidirectional Optical Packets
+    // 4. Delam-Gated Vertical TSV Waveguides & Bidirectional Optical Packets
     const waveguideGeo = new CylinderGeometry(0.0085, 0.0085, 1.0, 6, 1, true);
     waveguideGeo.translate(0, 0.5, 0);
 
@@ -931,7 +880,7 @@ export function BrainSiliconStack({
     packetGeo.setAttribute("aDomeHeight", new InstancedBufferAttribute(pktDomes, 1));
     const packetShaderParams = createTsvPacketShaderParams(initialPalette);
 
-    // 5. Split-Hemisphere Canopy & Sparse ~30% Jewel-Toned Synaptic Glints
+    // 5. Split-Hemisphere Canopy & Sparse Jewel-Toned Synaptic Glints
     const canopyGeo = buildSplitDomedCanopyGeometry(56);
     const canopyShaderParams = createCloudCanopyShaderParams({
       canopyMap: canopyPlaceholder,
@@ -987,28 +936,25 @@ export function BrainSiliconStack({
       createCloudConstellationPointShaderParams(initialPalette);
 
     return {
-      initialPrimaryHex: initialPalette.primary,
-      initialSecondaryHex: initialPalette.secondary,
-      initialBoardHex: initialPalette.boardColor,
       coreSaddleY,
       albedoPlaceholder,
       maskPlaceholder,
       normalPlaceholder,
       canopyPlaceholder,
       chiplets,
+      cerebellumCoreGeo,
+      cerebellumCoreShaderParams,
       thalamusCrystalGeo,
-      gemRidgeGeo,
-      coreApertureGeo,
-      bezelEdgeGeo,
-      anteriorRailGeo,
-      posteriorRailGeo,
-      centralCoreShaderParams,
+      thalamusInnerCoreGeo,
+      centralCoreInnerShaderParams,
+      centralCoreBackShaderParams,
+      centralCoreFrontShaderParams,
       endocraniumGeo,
       endocraniumShaderParams,
-      bridgeRibsGeo,
-      bridgeRibsShaderParams,
-      meniscusShellGeo,
-      meniscusShaderParams,
+      callosalArchesGeo,
+      callosalArchesShaderParams,
+      sulcalFilamentsGeo,
+      sulcalFilamentsShaderParams,
       interposers,
       waveguideGeo,
       waveguideShaderParams,
@@ -1089,7 +1035,9 @@ export function BrainSiliconStack({
 
         for (const dieMat of dieMatRefs.current) {
           if (dieMat) {
-            dieMat.uniforms.uAlbedoMap.value = albedoTex;
+            if (dieMat.uniforms.uAlbedoMap) {
+              dieMat.uniforms.uAlbedoMap.value = albedoTex;
+            }
             dieMat.uniforms.uMaskMap.value = maskTex;
             dieMat.uniforms.uNormalMap.value = normalTex;
           }
@@ -1131,21 +1079,16 @@ export function BrainSiliconStack({
 
       for (const c of sceneSpecs.chiplets) {
         c.dieGeo.dispose();
-        c.edgeGeo.dispose();
       }
+      sceneSpecs.cerebellumCoreGeo.dispose();
       sceneSpecs.thalamusCrystalGeo.dispose();
-      sceneSpecs.gemRidgeGeo.dispose();
-      sceneSpecs.coreApertureGeo.dispose();
-      sceneSpecs.bezelEdgeGeo.dispose();
-      sceneSpecs.anteriorRailGeo.dispose();
-      sceneSpecs.posteriorRailGeo.dispose();
+      sceneSpecs.thalamusInnerCoreGeo.dispose();
       sceneSpecs.endocraniumGeo.dispose();
-      sceneSpecs.bridgeRibsGeo.dispose();
-      sceneSpecs.meniscusShellGeo.dispose();
+      sceneSpecs.callosalArchesGeo.dispose();
+      sceneSpecs.sulcalFilamentsGeo.dispose();
 
       for (const inter of sceneSpecs.interposers) {
         inter.geo.dispose();
-        inter.edgeGeo.dispose();
       }
 
       sceneSpecs.waveguideGeo.dispose();
@@ -1165,22 +1108,32 @@ export function BrainSiliconStack({
       for (let i = 0; i < CHIPLET_CONTOURS.length; i++) {
         const hex = resolveAccentHex(CHIPLET_CONTOURS[i].accent, p);
         const dieMat = dieMatRefs.current[i];
-        if (dieMat) {
-          dieMat.uniforms.uAccent.value.set(hex);
-          dieMat.uniforms.uPrimary.value.set(p.primary);
-          dieMat.uniforms.uSecondary.value.set(p.secondary);
-          dieMat.uniforms.uTertiary.value.set(p.tertiary);
-          dieMat.uniforms.uQuaternary.value.set(p.quaternary);
-          dieMat.uniforms.uQuinary.value.set(p.quinary);
-          dieMat.uniforms.uSurface.value.set(p.surfaceColor);
-          dieMat.uniforms.uBoard.value.set(p.boardColor);
-          dieMat.uniforms.uIsLight.value = isLightVal;
-        }
-        dieEdgeMatRefs.current[i]?.color.set(hex);
+        if (!dieMat) continue;
+        const u = dieMat.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uQuaternary.value.set(p.quaternary);
+        if (u.uAccent) u.uAccent.value.set(hex);
+        if (u.uTertiary) u.uTertiary.value.set(p.tertiary);
+        if (u.uQuinary) u.uQuinary.value.set(p.quinary);
+        if (u.uSurface) u.uSurface.value.set(p.surfaceColor);
+        if (u.uBoard) u.uBoard.value.set(p.boardColor);
       }
 
-      if (centralCoreMatRef.current) {
-        const u = centralCoreMatRef.current.uniforms;
+      if (centralCoreInnerMatRef.current) {
+        const u = centralCoreInnerMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uQuaternary.value.set(p.quaternary);
+      }
+      for (const coreMat of [
+        centralCoreBackMatRef.current,
+        centralCoreFrontMatRef.current,
+      ]) {
+        if (!coreMat) continue;
+        const u = coreMat.uniforms;
         u.uIsLight.value = isLightVal;
         u.uSurface.value.set(p.surfaceColor);
         u.uBoard.value.set(p.boardColor);
@@ -1189,13 +1142,6 @@ export function BrainSiliconStack({
         u.uTertiary.value.set(p.tertiary);
         u.uQuaternary.value.set(p.quaternary);
         u.uQuinary.value.set(p.quinary);
-      }
-      gemRidgeMatRef.current?.color.set(p.primary);
-      bezelRingMatRef.current?.color.set(p.isLight ? p.boardColor : "#080510");
-      bezelEdgeMatRef.current?.color.set(p.primary);
-      for (let i = 0; i < 4; i++) {
-        const railMat = twinRailMatRefs.current[i];
-        railMat?.color.set(p.secondary);
       }
 
       if (endocraniumMatRef.current) {
@@ -1207,15 +1153,13 @@ export function BrainSiliconStack({
         u.uSecondary.value.set(p.secondary);
         u.uTertiary.value.set(p.tertiary);
       }
-      if (bridgeRibsMatRef.current) {
-        const u = bridgeRibsMatRef.current.uniforms;
-        u.uIsLight.value = isLightVal;
-        u.uPrimary.value.set(p.primary);
-        u.uSecondary.value.set(p.secondary);
-        u.uTertiary.value.set(p.tertiary);
-      }
-      if (meniscusMatRef.current) {
-        const u = meniscusMatRef.current.uniforms;
+      for (const ribMat of [
+        callosalArchesMatRef.current,
+        cerebellumCoreMatRef.current,
+        sulcalFilamentsMatRef.current,
+      ]) {
+        if (!ribMat) continue;
+        const u = ribMat.uniforms;
         u.uIsLight.value = isLightVal;
         u.uPrimary.value.set(p.primary);
         u.uSecondary.value.set(p.secondary);
@@ -1224,34 +1168,36 @@ export function BrainSiliconStack({
 
       for (let i = 0; i < INTERPOSER_CONTOURS.length; i++) {
         const interMat = interposerMatRefs.current[i];
-        if (interMat) {
-          const u = interMat.uniforms;
-          u.uIsLight.value = isLightVal;
-          u.uBoard.value.set(p.boardColor);
-          u.uPrimary.value.set(p.primary);
-          u.uSecondary.value.set(p.secondary);
-          u.uTertiary.value.set(p.tertiary);
-          u.uQuaternary.value.set(p.quaternary);
-          u.uQuinary.value.set(p.quinary);
-        }
-        const rimColor =
-          INTERPOSER_CONTOURS[i].tier === "A" ? p.tertiary : p.secondary;
-        interposerEdgeMatRefs.current[i]?.color.set(rimColor);
-      }
-
-      for (const mat of [
-        waveguideMatRef.current,
-        packetMatRef.current,
-        constellationPointMatRef.current,
-      ]) {
-        if (!mat) continue;
-        const u = mat.uniforms;
+        if (!interMat) continue;
+        const u = interMat.uniforms;
         u.uIsLight.value = isLightVal;
+        u.uBoard.value.set(p.boardColor);
         u.uPrimary.value.set(p.primary);
         u.uSecondary.value.set(p.secondary);
         u.uTertiary.value.set(p.tertiary);
         u.uQuaternary.value.set(p.quaternary);
         u.uQuinary.value.set(p.quinary);
+      }
+
+      const targetBlending = p.isLight ? NormalBlending : AdditiveBlending;
+      for (const mat of [
+        waveguideMatRef.current,
+        packetMatRef.current,
+        constellationPointMatRef.current,
+        sulcalFilamentsMatRef.current,
+      ]) {
+        if (!mat) continue;
+        const u = mat.uniforms;
+        u.uIsLight.value = isLightVal;
+        if (u.uPrimary) u.uPrimary.value.set(p.primary);
+        if (u.uSecondary) u.uSecondary.value.set(p.secondary);
+        if (u.uTertiary) u.uTertiary.value.set(p.tertiary);
+        if (u.uQuaternary) u.uQuaternary.value.set(p.quaternary);
+        if (u.uQuinary) u.uQuinary.value.set(p.quinary);
+        if (mat.blending !== targetBlending) {
+          mat.blending = targetBlending;
+          mat.needsUpdate = true;
+        }
       }
 
       if (canopyMatRef.current) {
@@ -1265,9 +1211,7 @@ export function BrainSiliconStack({
     };
 
     syncUniforms();
-    const unsub = subscribeThemePalette(syncUniforms);
-
-    return unsub;
+    return subscribeThemePalette(syncUniforms);
   }, [invalidate]);
 
   // ── Pointer Parallax Listener ────────────────────────────────────────────
@@ -1282,7 +1226,7 @@ export function BrainSiliconStack({
     return () => window.removeEventListener("pointermove", onPointerMove);
   }, []);
 
-  // ── Consolidated `useFrame` Differential 5-Plane Parallax & Shader Tick ──
+  // ── Consolidated `useFrame` 5-Plane Parallax & 5-Bucket Shader Tick ──────
 
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -1291,6 +1235,7 @@ export function BrainSiliconStack({
     const dive = getTransientDiveState();
 
     const activeDomain = pointerHoveredDomainRef.current ?? externalDomainRef.current;
+    const activeDomainIdx = activeDomain ? DOMAIN_INDEX_MAP[activeDomain] : -1;
     const targetScroll = dive.heroProgress;
     const targetDiveFade = Math.max(
       0,
@@ -1309,35 +1254,47 @@ export function BrainSiliconStack({
 
     const s = anim.scroll;
     const diveFade = anim.diveFade;
-    const hoverLift = activeDomain && !reducedMotion && diveFade < 0.4 ? 0.08 : 0;
+    const dorsalVisible = diveFade < 0.96;
+    const hoverLift = activeDomain && !reducedMotion && diveFade < 0.4 ? 0.06 : 0;
     const delam = Math.max(0, Math.min(1, s * 1.65));
 
-    // Flush Black-Opal 3D vault at scroll = 0, smoothly delaminating into crystal strata on scroll:
     const ySiliconBase = -s * 0.45 * 0.24;
     const yInterA = 0.045 + s * 0.95 * 0.72 + hoverLift * 0.45;
     const yInterB = 0.075 + s * 1.25 * 0.94 + hoverLift * 0.75;
     const yCloud = 0.105 + s * 1.45 * 1.12 + hoverLift * 0.95;
 
     if (siliconBaseGroupRef.current) {
+      siliconBaseGroupRef.current.visible = dorsalVisible;
       siliconBaseGroupRef.current.position.y = ySiliconBase;
     }
     if (interposerAGroupRef.current) {
+      interposerAGroupRef.current.visible = dorsalVisible && s > 0.015;
       interposerAGroupRef.current.position.y = yInterA;
     }
     if (interposerBGroupRef.current) {
+      interposerBGroupRef.current.visible = dorsalVisible && s > 0.015;
       interposerBGroupRef.current.position.y = yInterB;
     }
     if (cloudGroupRef.current) {
+      cloudGroupRef.current.visible = dorsalVisible;
       cloudGroupRef.current.position.y = yCloud;
     }
+    if (waveguideInstRef.current) {
+      waveguideInstRef.current.visible = dorsalVisible && delam > 0.04;
+    }
+    if (packetInstRef.current) {
+      packetInstRef.current.visible = dorsalVisible && delam > 0.04;
+    }
     if (coreCrystalRef.current) {
-      coreCrystalRef.current.visible = diveFade < 0.95;
-      if (!reducedMotion) {
-        coreCrystalRef.current.position.y = sceneSpecs.coreSaddleY + Math.sin(elapsed * 2.2) * 0.01;
+      coreCrystalRef.current.visible = dorsalVisible && diveFade < 0.94;
+      if (!reducedMotion && dorsalVisible) {
+        coreCrystalRef.current.position.y = sceneSpecs.coreSaddleY + Math.sin(elapsed * 2.2) * 0.008;
       }
     }
+    if (!dorsalVisible) return;
 
     const dieTopWorldY = ySiliconBase + 0.16;
+    const rmVal = reducedMotion ? 1 : 0;
 
     if (waveguideMatRef.current) {
       waveguideMatRef.current.uniforms.uDieBaseY.value = dieTopWorldY;
@@ -1360,72 +1317,40 @@ export function BrainSiliconStack({
         : clock.downbeatEnvelope;
       packetMatRef.current.uniforms.uDiveFade.value = diveFade;
     }
-    const rmVal = reducedMotion ? 1 : 0;
 
-    if (centralCoreMatRef.current) {
-      centralCoreMatRef.current.uniforms.uTime.value = elapsed;
-      centralCoreMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
-      centralCoreMatRef.current.uniforms.uDiveFade.value = diveFade;
-      centralCoreMatRef.current.uniforms.uReducedMotion.value = rmVal;
+    for (const coreMat of [
+      centralCoreInnerMatRef.current,
+      centralCoreBackMatRef.current,
+      centralCoreFrontMatRef.current,
+    ]) {
+      if (!coreMat) continue;
+      coreMat.uniforms.uTime.value = elapsed;
+      coreMat.uniforms.uHoverBoost.value = anim.hoverBoost;
+      coreMat.uniforms.uDiveFade.value = diveFade;
+      coreMat.uniforms.uReducedMotion.value = rmVal;
     }
-    if (endocraniumMatRef.current) {
-      endocraniumMatRef.current.uniforms.uTime.value = elapsed;
-      endocraniumMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
-      endocraniumMatRef.current.uniforms.uDiveFade.value = diveFade;
-      endocraniumMatRef.current.uniforms.uReducedMotion.value = rmVal;
-    }
-    if (bridgeRibsMatRef.current) {
-      bridgeRibsMatRef.current.uniforms.uTime.value = elapsed;
-      bridgeRibsMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
-      bridgeRibsMatRef.current.uniforms.uDiveFade.value = diveFade;
-      bridgeRibsMatRef.current.uniforms.uReducedMotion.value = rmVal;
-    }
-    if (meniscusMatRef.current) {
-      meniscusMatRef.current.uniforms.uTime.value = elapsed;
-      meniscusMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
-      meniscusMatRef.current.uniforms.uDelam.value = delam;
-      meniscusMatRef.current.uniforms.uDiveFade.value = diveFade;
-    }
-    const coreFade = Math.max(0, 1 - diveFade * 1.15);
-    if (gemRidgeMatRef.current) {
-      gemRidgeMatRef.current.opacity = (0.32 + anim.hoverBoost * 0.22) * coreFade;
-    }
-    if (bezelRingMatRef.current) {
-      bezelRingMatRef.current.opacity = 0.88 * coreFade;
-    }
-    if (bezelEdgeMatRef.current) {
-      bezelEdgeMatRef.current.opacity = (0.48 + anim.hoverBoost * 0.25) * coreFade;
-    }
-    for (let i = 0; i < 4; i++) {
-      const railMat = twinRailMatRefs.current[i];
-      if (railMat) {
-        railMat.opacity = 0.34 * coreFade;
-      }
+    for (const structMat of [
+      endocraniumMatRef.current,
+      callosalArchesMatRef.current,
+      cerebellumCoreMatRef.current,
+      sulcalFilamentsMatRef.current,
+    ]) {
+      if (!structMat) continue;
+      structMat.uniforms.uTime.value = elapsed;
+      structMat.uniforms.uHoverBoost.value = anim.hoverBoost;
+      structMat.uniforms.uDiveFade.value = diveFade;
+      structMat.uniforms.uReducedMotion.value = rmVal;
     }
 
     const interposerDelam = Math.min(1, delam + anim.hoverBoost * 0.12);
-    if (interposerAGroupRef.current) {
-      interposerAGroupRef.current.visible = s > 0.015;
-    }
-    if (interposerBGroupRef.current) {
-      interposerBGroupRef.current.visible = s > 0.015;
-    }
     for (let i = 0; i < INTERPOSER_CONTOURS.length; i++) {
       const interMat = interposerMatRefs.current[i];
-      if (interMat) {
-        interMat.uniforms.uTime.value = elapsed;
-        interMat.uniforms.uHoverBoost.value = anim.hoverBoost;
-        interMat.uniforms.uDelam.value = interposerDelam;
-        interMat.uniforms.uDiveFade.value = diveFade;
-        interMat.uniforms.uReducedMotion.value = rmVal;
-      }
-      const interEdge = interposerEdgeMatRefs.current[i];
-      if (interEdge) {
-        interEdge.opacity =
-          delam *
-          (INTERPOSER_CONTOURS[i].tier === "A" ? 0.36 : 0.30) *
-          (1 - diveFade * 0.82);
-      }
+      if (!interMat) continue;
+      interMat.uniforms.uTime.value = elapsed;
+      interMat.uniforms.uHoverBoost.value = anim.hoverBoost;
+      interMat.uniforms.uDelam.value = interposerDelam;
+      interMat.uniforms.uDiveFade.value = diveFade;
+      interMat.uniforms.uReducedMotion.value = rmVal;
     }
 
     if (canopyMatRef.current) {
@@ -1437,39 +1362,33 @@ export function BrainSiliconStack({
       const u = constellationPointMatRef.current.uniforms;
       u.uTime.value = elapsed;
       u.uPixelRatio.value = state.viewport.dpr;
-      u.uActiveDomain.value = activeDomain ? DOMAIN_INDEX_MAP[activeDomain] : -1;
+      u.uActiveDomain.value = activeDomainIdx;
       u.uDiveFade.value = diveFade;
     }
 
     for (let i = 0; i < CHIPLET_CONTOURS.length; i++) {
-      const domainId = CHIPLET_CONTOURS[i].domainId;
-      const isSelected = activeDomain === domainId;
+      const isCerebellum = CHIPLET_CONTOURS[i].id === "cerebellum";
+      const isSelected = isCerebellum
+        ? activeDomain === "occipital"
+        : activeDomain !== null;
       const targetHover = isSelected ? 1 : 0;
       const currentHover = reducedMotion
         ? targetHover
-        : anim.chipletHover[i] +
-          (targetHover - anim.chipletHover[i]) * Math.min(1, delta * 9);
-      anim.chipletHover[i] = currentHover;
+        : anim.domainHover[i] +
+          (targetHover - anim.domainHover[i]) * Math.min(1, delta * 9);
+      anim.domainHover[i] = currentHover;
 
       const dieMat = dieMatRefs.current[i];
-      if (dieMat) {
-        dieMat.uniforms.uTime.value = elapsed;
-        dieMat.uniforms.uHover.value = currentHover;
-        dieMat.uniforms.uDiveFade.value = diveFade;
-        dieMat.uniforms.uReducedMotion.value = rmVal;
-        dieMat.depthWrite = diveFade < 0.25;
-      }
-      const edgeMat = dieEdgeMatRefs.current[i];
-      if (edgeMat) {
-        edgeMat.opacity = (0.24 + currentHover * 0.52) * (1 - diveFade * 0.8);
-      }
-      const chipGroup = chipletGroupRefs.current[i];
-      if (chipGroup) {
-        chipGroup.position.y = reducedMotion ? 0 : currentHover * 0.06;
+      if (!dieMat) continue;
+      dieMat.uniforms.uTime.value = elapsed;
+      dieMat.uniforms.uHover.value = currentHover;
+      dieMat.uniforms.uDiveFade.value = diveFade;
+      dieMat.uniforms.uReducedMotion.value = rmVal;
+      if (dieMat.uniforms.uActiveDomain) {
+        dieMat.uniforms.uActiveDomain.value = activeDomainIdx;
       }
     }
 
-    // Subtle pointer / orbital tilt (attenuates cleanly when diving inside sub-cortex)
     if (rootGroupRef.current) {
       const tiltWeight = Math.max(0, 1 - diveFade * 1.25);
       const baseYaw = -0.11 * Math.min(1, s / 0.8) * tiltWeight;
@@ -1497,15 +1416,28 @@ export function BrainSiliconStack({
     }
   });
 
-  // ── Chiplet Pointer & Lobe-to-Section Click Handlers ─────────────────────
+  // ── Continuous Cortical Domain Pointer & Click Routing ───────────────────
 
-  const handleChipletOver =
-    (domainId: BrainDomainId) => (e: ThreeEvent<PointerEvent>) => {
+  const resolveDomainFromHit = (
+    e: ThreeEvent<PointerEvent | MouseEvent>,
+    isCerebellum: boolean
+  ): BrainDomainId => {
+    if (isCerebellum) return "occipital";
+    if (rootGroupRef.current) {
+      rootGroupRef.current.worldToLocal(TMP_HIT.copy(e.point));
+      return classifyCorticalDomain(TMP_HIT.x, -TMP_HIT.z);
+    }
+    return "parietal";
+  };
+
+  const handleSurfaceMove =
+    (isCerebellum: boolean) => (e: ThreeEvent<PointerEvent>) => {
       if (getTransientDiveState().continuousStop > 0.55) return;
       const domTarget = e.nativeEvent.target as Element | null;
       if (domTarget?.closest("[data-ui-surface]")) return;
       e.stopPropagation();
       document.body.style.cursor = "pointer";
+      const domainId = resolveDomainFromHit(e, isCerebellum);
       if (pointerHoveredDomainRef.current !== domainId) {
         pointerHoveredDomainRef.current = domainId;
         onDomainChange?.(domainId);
@@ -1513,28 +1445,26 @@ export function BrainSiliconStack({
       }
     };
 
-  const handleChipletOut =
-    (domainId: BrainDomainId) => (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      if (pointerHoveredDomainRef.current === domainId) {
-        pointerHoveredDomainRef.current = null;
-        document.body.style.cursor = "";
-        onDomainChange?.(null);
-        invalidate();
-      }
-    };
+  const handleSurfaceOut = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    if (pointerHoveredDomainRef.current !== null) {
+      pointerHoveredDomainRef.current = null;
+      document.body.style.cursor = "";
+      onDomainChange?.(null);
+      invalidate();
+    }
+  };
 
-  const handleChipletClick =
-    (domainId: BrainDomainId, chipletId: string) =>
-    (e: ThreeEvent<MouseEvent>) => {
+  const handleSurfaceClick =
+    (isCerebellum: boolean) => (e: ThreeEvent<MouseEvent>) => {
       if (getTransientDiveState().continuousStop > 0.55) return;
       const domTarget = e.nativeEvent.target as Element | null;
       if (domTarget?.closest("[data-ui-surface]")) return;
       e.stopPropagation();
-      const targetRegion: BrainRegionId =
-        chipletId === "brainstem-uplink"
-          ? "brainstem"
-          : MACRO_TO_DEFAULT_REGION[domainId];
+      const domainId = resolveDomainFromHit(e, isCerebellum);
+      const targetRegion: BrainRegionId = isCerebellum
+        ? "brainstem"
+        : MACRO_TO_DEFAULT_REGION[domainId];
       onDomainChange?.(domainId);
       onDomainSelect?.(domainId, targetRegion);
       invalidate();
@@ -1549,136 +1479,88 @@ export function BrainSiliconStack({
 
   return (
     <group ref={rootGroupRef}>
-      {/* Plane 1 (0.45x): 10 Scalloped Cortical + Brainstem Silicon Chiplets & Radiant Core */}
-      <group ref={siliconBaseGroupRef} name="plane-1-cyber-cortex-dies">
-        {sceneSpecs.chiplets.map((chiplet, index) => (
-          <group
-            key={chiplet.spec.id}
-            ref={(el) => {
-              chipletGroupRefs.current[index] = el;
-            }}
-          >
-            <mesh
-              geometry={chiplet.dieGeo}
-              rotation={[-Math.PI / 2, 0, 0]}
-              onPointerOver={handleChipletOver(chiplet.spec.domainId)}
-              onPointerOut={handleChipletOut(chiplet.spec.domainId)}
-              onClick={handleChipletClick(chiplet.spec.domainId, chiplet.spec.id)}
-            >
-              <shaderMaterial
-                ref={(el) => {
-                  dieMatRefs.current[index] = el;
-                }}
-                args={[chiplet.shaderParams]}
-              />
-            </mesh>
-            <lineSegments
-              geometry={chiplet.edgeGeo}
-              rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <lineBasicMaterial
-                ref={(el) => {
-                  dieEdgeMatRefs.current[index] = el;
-                }}
-                color={chiplet.accentHex}
-                transparent
-                opacity={0.24}
-                toneMapped={false}
-              />
-            </lineSegments>
-          </group>
-        ))}
-
-        {/* Unifying Volume Element A: Recessed Sub-Cortical Endocranium & 12 Photonic Bridge Ribs */}
-        <mesh geometry={sceneSpecs.endocraniumGeo} renderOrder={1}>
+      <group ref={siliconBaseGroupRef} name="plane-1-cyber-cortex-crystal">
+        {/* Bucket 0 (renderOrder=0, opaque): Recessed Endocranium, Callosal Arches, Cerebellar Core & Thalamus Inner Core */}
+        <mesh geometry={sceneSpecs.endocraniumGeo} renderOrder={0}>
           <shaderMaterial
             ref={endocraniumMatRef}
             args={[sceneSpecs.endocraniumShaderParams]}
           />
         </mesh>
-        <mesh geometry={sceneSpecs.bridgeRibsGeo} renderOrder={1}>
+        <mesh geometry={sceneSpecs.callosalArchesGeo} renderOrder={0}>
           <shaderMaterial
-            ref={bridgeRibsMatRef}
-            args={[sceneSpecs.bridgeRibsShaderParams]}
+            ref={callosalArchesMatRef}
+            args={[sceneSpecs.callosalArchesShaderParams]}
+          />
+        </mesh>
+        <mesh
+          geometry={sceneSpecs.cerebellumCoreGeo}
+          rotation={[-Math.PI / 2, 0, 0]}
+          renderOrder={0}
+        >
+          <shaderMaterial
+            ref={cerebellumCoreMatRef}
+            args={[sceneSpecs.cerebellumCoreShaderParams]}
           />
         </mesh>
 
-        {/* Black-Opal Silicon Faceted Gem + Bezel Aperture */}
+        {/* Bucket 1 (renderOrder=1): Valley-Hugging Sulcal Light-Filaments */}
+        <mesh geometry={sceneSpecs.sulcalFilamentsGeo} renderOrder={1}>
+          <shaderMaterial
+            ref={sulcalFilamentsMatRef}
+            args={[sceneSpecs.sulcalFilamentsShaderParams]}
+          />
+        </mesh>
+
+        {/* Recessed Thalamic Crystal Gem (Bucket 0 Inner Core + Bucket 2 BackSide + Bucket 3 FrontSide) */}
         <group ref={coreCrystalRef} position={[0, sceneSpecs.coreSaddleY, -0.04]}>
+          <mesh geometry={sceneSpecs.thalamusInnerCoreGeo} renderOrder={0}>
+            <shaderMaterial
+              ref={centralCoreInnerMatRef}
+              args={[sceneSpecs.centralCoreInnerShaderParams]}
+            />
+          </mesh>
           <mesh geometry={sceneSpecs.thalamusCrystalGeo} renderOrder={2}>
             <shaderMaterial
-              ref={centralCoreMatRef}
-              args={[sceneSpecs.centralCoreShaderParams]}
+              ref={centralCoreBackMatRef}
+              args={[sceneSpecs.centralCoreBackShaderParams]}
             />
           </mesh>
-          <lineSegments geometry={sceneSpecs.gemRidgeGeo} renderOrder={2}>
-            <lineBasicMaterial
-              ref={gemRidgeMatRef}
-              color={sceneSpecs.initialPrimaryHex}
-              transparent
-              opacity={0.32}
-              toneMapped={false}
-            />
-          </lineSegments>
-          <mesh geometry={sceneSpecs.coreApertureGeo} position={[0, -0.01, 0]} renderOrder={2}>
-            <meshBasicMaterial
-              ref={bezelRingMatRef}
-              color={sceneSpecs.initialBoardHex}
-              transparent
-              opacity={0.88}
+          <mesh geometry={sceneSpecs.thalamusCrystalGeo} renderOrder={3}>
+            <shaderMaterial
+              ref={centralCoreFrontMatRef}
+              args={[sceneSpecs.centralCoreFrontShaderParams]}
             />
           </mesh>
-          <lineSegments geometry={sceneSpecs.bezelEdgeGeo} position={[0, -0.008, 0]} renderOrder={2}>
-            <lineBasicMaterial
-              ref={bezelEdgeMatRef}
-              color={sceneSpecs.initialPrimaryHex}
-              transparent
-              opacity={0.48}
-              toneMapped={false}
-            />
-          </lineSegments>
         </group>
 
-        {/* Twin 3D Dome-Conforming Medial Fissure Optical Rails */}
-        {([-MEDIAL_RAIL_X, MEDIAL_RAIL_X] as const).map((rx, railIdx) => (
-          <group key={rx} position={[rx, 0, 0]}>
-            <mesh geometry={sceneSpecs.anteriorRailGeo} renderOrder={2}>
-              <meshBasicMaterial
-                ref={(el) => {
-                  twinRailMatRefs.current[railIdx * 2] = el;
-                }}
-                color={sceneSpecs.initialSecondaryHex}
-                transparent
-                opacity={0.34}
-              />
-            </mesh>
-            <mesh geometry={sceneSpecs.posteriorRailGeo} renderOrder={2}>
-              <meshBasicMaterial
-                ref={(el) => {
-                  twinRailMatRefs.current[railIdx * 2 + 1] = el;
-                }}
-                color={sceneSpecs.initialSecondaryHex}
-                transparent
-                opacity={0.34}
-              />
-            </mesh>
-          </group>
+        {/* Bucket 2 (cerebellum FrontSide=2 behind overhanging occipital) & Bucket 3 (left/right crystal hemispheres=3) */}
+        {sceneSpecs.chiplets.map((chiplet, index) => (
+          <mesh
+            key={chiplet.spec.id}
+            geometry={chiplet.dieGeo}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={chiplet.isCerebellum ? 2 : 3}
+            onPointerMove={handleSurfaceMove(chiplet.isCerebellum)}
+            onPointerOut={handleSurfaceOut}
+            onClick={handleSurfaceClick(chiplet.isCerebellum)}
+          >
+            <shaderMaterial
+              ref={(el) => {
+                dieMatRefs.current[index] = el;
+              }}
+              args={[chiplet.shaderParams]}
+            />
+          </mesh>
         ))}
-
-        {/* Unifying Volume Element B: Whisper-Thin Outer Black-Opal Fresnel Meniscus Shell */}
-        <mesh geometry={sceneSpecs.meniscusShellGeo} renderOrder={10}>
-          <shaderMaterial
-            ref={meniscusMatRef}
-            args={[sceneSpecs.meniscusShaderParams]}
-          />
-        </mesh>
       </group>
 
-      {/* Pinpoint Vertical TSV Waveguides & Bidirectional Optical Packets */}
+      {/* Bucket 1 (renderOrder=1): Delam-Gated Vertical TSV Waveguides */}
       <instancedMesh
         ref={waveguideInstRef}
         args={[sceneSpecs.waveguideGeo, undefined, TSV_PADS.length]}
         frustumCulled={false}
+        renderOrder={1}
       >
         <shaderMaterial
           ref={waveguideMatRef}
@@ -1686,10 +1568,12 @@ export function BrainSiliconStack({
         />
       </instancedMesh>
 
+      {/* Bucket 4 (renderOrder=4): Bidirectional TSV Optical Packets */}
       <instancedMesh
         ref={packetInstRef}
         args={[sceneSpecs.packetGeo, undefined, PACKET_COUNT]}
         frustumCulled={false}
+        renderOrder={4}
       >
         <shaderMaterial
           ref={packetMatRef}
@@ -1697,93 +1581,60 @@ export function BrainSiliconStack({
         />
       </instancedMesh>
 
-      {/* Plane 3A (0.95x): Split Left & Right Hemisphere Lower Glass Interposers */}
+      {/* Bucket 3 (renderOrder=3): Split Left & Right Hemisphere Glass Interposers */}
       <group
         ref={interposerAGroupRef}
         position={[0, 0.045, 0]}
         name="plane-3a-split-interposers"
       >
         {interposersTierA.map(({ item, idx }) => (
-          <group key={item.spec.id}>
-            <mesh
-              geometry={item.geo}
-              rotation={[-Math.PI / 2, 0, 0]}
-              renderOrder={3}
-            >
-              <shaderMaterial
-                ref={(el) => {
-                  interposerMatRefs.current[idx] = el;
-                }}
-                args={[item.shaderParams]}
-              />
-            </mesh>
-            <lineSegments
-              geometry={item.edgeGeo}
-              rotation={[-Math.PI / 2, 0, 0]}
-              renderOrder={4}
-            >
-              <lineBasicMaterial
-                ref={(el) => {
-                  interposerEdgeMatRefs.current[idx] = el;
-                }}
-                color={item.rimHex}
-                transparent
-                opacity={0}
-                toneMapped={false}
-              />
-            </lineSegments>
-          </group>
+          <mesh
+            key={item.spec.id}
+            geometry={item.geo}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={3}
+          >
+            <shaderMaterial
+              ref={(el) => {
+                interposerMatRefs.current[idx] = el;
+              }}
+              args={[item.shaderParams]}
+            />
+          </mesh>
         ))}
       </group>
 
-      {/* Plane 3B (1.25x): Split Left & Right Hemisphere Upper Glass Interposers */}
       <group
         ref={interposerBGroupRef}
         position={[0, 0.075, 0]}
         name="plane-3b-split-interposers"
       >
         {interposersTierB.map(({ item, idx }) => (
-          <group key={item.spec.id}>
-            <mesh
-              geometry={item.geo}
-              rotation={[-Math.PI / 2, 0, 0]}
-              renderOrder={5}
-            >
-              <shaderMaterial
-                ref={(el) => {
-                  interposerMatRefs.current[idx] = el;
-                }}
-                args={[item.shaderParams]}
-              />
-            </mesh>
-            <lineSegments
-              geometry={item.edgeGeo}
-              rotation={[-Math.PI / 2, 0, 0]}
-              renderOrder={6}
-            >
-              <lineBasicMaterial
-                ref={(el) => {
-                  interposerEdgeMatRefs.current[idx] = el;
-                }}
-                color={item.rimHex}
-                transparent
-                opacity={0}
-                toneMapped={false}
-              />
-            </lineSegments>
-          </group>
+          <mesh
+            key={item.spec.id}
+            geometry={item.geo}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={3}
+          >
+            <shaderMaterial
+              ref={(el) => {
+                interposerMatRefs.current[idx] = el;
+              }}
+              args={[item.shaderParams]}
+            />
+          </mesh>
         ))}
       </group>
 
-      {/* Plane 4 (1.45x): Split-Hemisphere Sparse Jewel-Toned Synaptic Glints */}
+      {/* Bucket 4 (renderOrder=5): Split-Hemisphere Canopy & Sparse Jewel-Toned Synaptic Glints */}
       <group ref={cloudGroupRef} position={[0, 0.105, 0]} name="plane-4-gyri-point-cloud">
-        <mesh geometry={sceneSpecs.canopyGeo} renderOrder={7}>
+        <mesh geometry={sceneSpecs.canopyGeo} renderOrder={5}>
           <shaderMaterial
             ref={canopyMatRef}
             args={[sceneSpecs.canopyShaderParams]}
           />
         </mesh>
-        <points geometry={sceneSpecs.constellationPointsGeo} renderOrder={9}>
+        <points geometry={sceneSpecs.constellationPointsGeo} renderOrder={5}>
           <shaderMaterial
             ref={constellationPointMatRef}
             args={[sceneSpecs.constellationPointShaderParams]}

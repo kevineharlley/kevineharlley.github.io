@@ -12,7 +12,10 @@ export function EducationCard({
   icon: Icon,
 }: EducationEntry) {
   return (
-    <div className={`chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-lg p-6 flex flex-col items-center text-center gap-3`}>
+    <div
+      data-ui-surface
+      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-lg p-6 flex flex-col items-center text-center gap-3`}
+    >
       <div
         className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 border ${ACCENT_BORDER[accent]} ${ACCENT_BG_SOFT[accent]}`}
       >
