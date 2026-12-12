@@ -1,99 +1,157 @@
 "use client";
 
 import { useId, useState } from "react";
-import Image from "next/image";
+import { ProjectBlueprintSvg } from "@/components/ui/ProjectBlueprintSvg";
 import {
-  ACCENT_BG,
+  SchematicDisclosurePanel,
+  SchematicDisclosureTrigger,
+} from "@/components/ui/SchematicDisclosure";
+import type { Project } from "@/data/types";
+import {
   ACCENT_BG_SOFT,
   ACCENT_BORDER,
+  ACCENT_BORDER_SOFT,
   ACCENT_CHIP_BORDER,
   ACCENT_GLOW,
   ACCENT_HOVER_BG,
   ACCENT_TEXT,
-  type Accent,
 } from "@/lib/accent";
 
 export function ProjectCard({
-  image,
+  blueprintId,
+  domainLabel,
+  code,
   title,
-  description,
+  contextTag,
+  headlineMetric,
+  problemConstraints,
+  decisions,
+  outcome,
+  stack,
   linkHref,
   linkText,
-  details,
-  accent = "primary",
-}: {
-  image: string;
-  title: string;
-  description: React.ReactNode;
-  linkHref?: string;
-  linkText?: string;
-  details?: string[];
-  accent?: Accent;
-}) {
+  accent,
+}: Project) {
   const [isOpen, setIsOpen] = useState(false);
-  const detailsId = useId();
-  const hasDetails = Boolean(details && details.length > 0);
+  const panelId = useId();
 
   return (
-    <div
-      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-lg overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-0 transition-all duration-300 h-full`}
+    <article
+      data-open={isOpen ? "true" : undefined}
+      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
     >
-      <div className={`flex items-center justify-center p-6 ${ACCENT_BG_SOFT[accent]}`}>
-        <Image
-          src={image}
-          alt={`${title} preview`}
-          width={420}
-          height={240}
-          className="max-w-full max-h-56 object-contain drop-shadow-lg rounded"
-          unoptimized
-        />
+      {/* RFC Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-subtle pb-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span className={`font-semibold tracking-widest uppercase ${ACCENT_TEXT[accent]}`}>
+            {code}
+          </span>
+          <span aria-hidden="true" className="text-fg-muted">
+            {"//"}
+          </span>
+          <span className="text-fg-strong uppercase tracking-wider">{domainLabel}</span>
+          <span aria-hidden="true" className="text-fg-muted">
+            ·
+          </span>
+          <span className="text-fg-muted">{contextTag}</span>
+        </div>
+
+        <span
+          className={`self-start sm:self-auto text-xs font-mono font-semibold tabular-telemetry px-3 py-1 rounded-full border ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]}`}
+        >
+          {headlineMetric}
+        </span>
       </div>
-      <div className="flex flex-col gap-4 p-6 sm:p-8">
-        <div className={`w-8 h-px ${ACCENT_BG[accent]}`} aria-hidden="true" />
-        <h3 className={`text-2xl font-light ${ACCENT_TEXT[accent]}`}>{title}</h3>
-        <p className="text-fg text-sm leading-relaxed">{description}</p>
 
-        {isOpen && hasDetails && details && (
-          <section
-            id={detailsId}
-            aria-label={`${title} details`}
-            className="mt-2 pt-3 border-t border-border-subtle"
+      <h3 className={`text-xl sm:text-2xl font-light leading-snug ${ACCENT_TEXT[accent]}`}>
+        {title}
+      </h3>
+
+      {/* Problem & Constraints + Theme-Reactive System Blueprint */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          <div className="rounded-lg border border-border-subtle bg-surface-inset/35 p-4 space-y-1.5">
+            <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-fg-muted">
+              Problem &amp; Constraints
+            </div>
+            <p className="text-sm text-fg leading-relaxed">{problemConstraints}</p>
+          </div>
+
+          <div
+            className={`rounded-lg border ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} p-4 space-y-1.5`}
           >
-            <ul className="space-y-2">
-              {details.map((item, i) => (
-                <li key={i} className="text-fg text-sm leading-relaxed flex gap-2">
-                  <span aria-hidden="true" className={ACCENT_TEXT[accent]}>▸</span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+            <div
+              className={`text-[11px] font-mono uppercase tracking-[0.16em] ${ACCENT_TEXT[accent]}`}
+            >
+              Outcome
+            </div>
+            <p className="text-sm text-fg-strong leading-relaxed">{outcome}</p>
+          </div>
+        </div>
 
-        <div className="flex flex-wrap gap-3 mt-auto justify-end pt-4">
-          {hasDetails && (
-            <button
-              type="button"
-              onClick={() => setIsOpen((o) => !o)}
-              aria-expanded={isOpen}
-              aria-controls={detailsId}
-              className={`inline-flex items-center min-h-10 px-5 py-2 rounded-full text-sm font-semibold border cursor-pointer ${ACCENT_TEXT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_HOVER_BG[accent]} hover:text-surface transition-colors duration-200`}
-            >
-              {isOpen ? "Collapse ↑" : "View Details ↓"}
-            </button>
-          )}
-          {linkHref && (
-            <a
-              href={linkHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`inline-flex items-center min-h-10 px-5 py-2 rounded-full text-sm font-semibold border ${ACCENT_TEXT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_HOVER_BG[accent]} hover:text-surface transition-colors duration-200`}
-            >
-              {linkText ?? "View Project"}
-            </a>
-          )}
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          <ProjectBlueprintSvg blueprintId={blueprintId} title={title} accent={accent} />
+
+          <div className="flex flex-wrap gap-1.5" aria-label={`${title} technology stack`}>
+            {stack.map((item) => (
+              <span
+                key={item}
+                className="text-xs font-mono px-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-inset/45 text-fg"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        {decisions.length > 0 ? (
+          <SchematicDisclosureTrigger
+            isOpen={isOpen}
+            panelId={panelId}
+            onToggle={() => setIsOpen((prev) => !prev)}
+            accent={accent}
+            closedLabel={`Engineering & HCI Decisions (${decisions.length}) ↓`}
+            openLabel="Hide Engineering Decisions ↑"
+          />
+        ) : (
+          <span />
+        )}
+
+        {linkHref && (
+          <a
+            href={linkHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold border ${ACCENT_TEXT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_HOVER_BG[accent]} hover:text-surface transition-colors duration-200`}
+          >
+            <span>{linkText ?? "View System"}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        )}
+      </div>
+
+      {decisions.length > 0 && (
+        <SchematicDisclosurePanel
+          id={panelId}
+          isOpen={isOpen}
+          ariaLabel={`${title} engineering and HCI decisions`}
+          accent={accent}
+        >
+          <ul className="space-y-2">
+            {decisions.map((decision, idx) => (
+              <li key={idx} className="text-fg text-sm leading-relaxed flex gap-2">
+                <span aria-hidden="true" className={`${ACCENT_TEXT[accent]} shrink-0`}>
+                  ▸
+                </span>
+                <span>{decision}</span>
+              </li>
+            ))}
+          </ul>
+        </SchematicDisclosurePanel>
+      )}
+    </article>
   );
 }

@@ -1,64 +1,109 @@
-import { ACCENT_CHIP_BORDER, ACCENT_TEXT, type Accent } from "@/lib/accent";
-import type { CoreCompetency } from "@/data/types";
+"use client";
+
+import { useId, useState } from "react";
+import {
+  SchematicDisclosurePanel,
+  SchematicDisclosureTrigger,
+} from "@/components/ui/SchematicDisclosure";
+import type { CompetencyPillar } from "@/data/types";
+import {
+  ACCENT_BG_SOFT,
+  ACCENT_BORDER_SOFT,
+  ACCENT_CHIP_BORDER,
+  ACCENT_GLOW,
+  ACCENT_TEXT,
+} from "@/lib/accent";
+import { navigateToBrainRegion } from "@/lib/brainDiveStore";
 
 export function CompetencyCard({
-  label,
+  code,
+  title,
   accent,
-  skills,
-  isActive,
-  panelId,
-  onToggle,
-}: {
-  label: string;
-  accent: Accent;
-  skills: CoreCompetency[];
-  isActive: boolean;
-  panelId?: string;
-  onToggle: () => void;
-}) {
-  const sortedSkills = [...skills].sort((a, b) => b.level - a.level);
-  const displayedSkills = sortedSkills.slice(0, 4);
+  summary,
+  capabilities,
+  architecturalEvidence,
+  proofLinks,
+}: CompetencyPillar) {
+  const [isOpen, setIsOpen] = useState(false);
+  const panelId = useId();
 
   return (
-    <div className={`chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-lg p-6 flex flex-col gap-3 relative h-full`}>
-      <h3 className={`text-sm font-semibold tracking-wide ${ACCENT_TEXT[accent]}`}>{label}</h3>
-
-      {/* Desktop preview (top 4) & Mobile collapsed preview */}
-      <ul className={`space-y-1.5 transition-all duration-300 ${isActive ? "hidden md:block" : "block"}`}>
-        {displayedSkills.map((skill) => (
-          <li key={skill.id} className="text-fg text-sm flex gap-2">
-            <span aria-hidden="true" className={ACCENT_TEXT[accent]}>▸</span>
-            <span>{skill.name}</span>
-          </li>
-        ))}
-      </ul>
-
-      {/* Mobile expanded view (all skills) */}
-      {isActive && (
-        <ul className="space-y-1.5 transition-all duration-300 md:hidden">
-          {sortedSkills.map((skill) => (
-            <li key={skill.id} className="text-fg text-sm flex justify-between gap-2 border-b border-border-subtle pb-1">
-              <div className="flex gap-2">
-                <span aria-hidden="true" className={ACCENT_TEXT[accent]}>▸</span>
-                <span>{skill.name}</span>
-              </div>
-              <span className="text-fg-muted text-xs font-mono shrink-0">Lvl {skill.level}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {skills.length > 4 && (
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={isActive}
-          aria-controls={panelId}
-          className={`mt-auto pt-2 min-h-9 text-sm font-medium underline underline-offset-4 hover:opacity-80 transition-opacity self-start cursor-pointer ${ACCENT_TEXT[accent]}`}
+    <article
+      data-open={isOpen ? "true" : undefined}
+      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-6 flex flex-col gap-3.5 relative h-full transition-all duration-300`}
+    >
+      <div className="flex flex-col gap-1">
+        <span
+          className={`text-[11px] font-mono tracking-[0.18em] uppercase ${ACCENT_TEXT[accent]}`}
         >
-          {isActive ? "Show Less ↑" : `View All (${skills.length}) ↓`}
-        </button>
+          {code}
+        </span>
+        <h3 className="text-base sm:text-lg font-semibold text-fg-strong leading-snug">
+          {title}
+        </h3>
+      </div>
+
+      <p className="text-sm text-fg leading-relaxed">{summary}</p>
+
+      <div className="flex flex-wrap gap-1.5" aria-label={`${title} capabilities`}>
+        {capabilities.map((cap) => (
+          <span
+            key={cap}
+            className="text-xs px-2.5 py-1 rounded-md border border-border-subtle bg-surface-inset/45 text-fg-strong leading-tight"
+          >
+            {cap}
+          </span>
+        ))}
+      </div>
+
+      {proofLinks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-fg-muted">
+            Proof:
+          </span>
+          {proofLinks.map((link) => (
+            <button
+              key={`${link.targetRegionId}-${link.label}`}
+              type="button"
+              onClick={() => navigateToBrainRegion(link.targetRegionId, "section")}
+              className={`inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]} hover:opacity-85`}
+            >
+              <span>{link.label}</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          ))}
+        </div>
       )}
-    </div>
+
+      {architecturalEvidence.length > 0 && (
+        <div className="mt-auto pt-2">
+          <SchematicDisclosureTrigger
+            isOpen={isOpen}
+            panelId={panelId}
+            onToggle={() => setIsOpen((prev) => !prev)}
+            accent={accent}
+            closedLabel={`Architectural Evidence (${architecturalEvidence.length}) ↓`}
+            openLabel="Hide Evidence ↑"
+          />
+          <SchematicDisclosurePanel
+            id={panelId}
+            isOpen={isOpen}
+            ariaLabel={`${title} architectural evidence`}
+            accent={accent}
+          >
+            <ul className="space-y-2">
+              {architecturalEvidence.map((item, idx) => (
+                <li key={idx} className="text-fg text-sm leading-relaxed flex gap-2">
+                  <span aria-hidden="true" className={`${ACCENT_TEXT[accent]} shrink-0`}>
+                    ▸
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </SchematicDisclosurePanel>
+        </div>
+      )}
+    </article>
   );
 }

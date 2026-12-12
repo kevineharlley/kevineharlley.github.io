@@ -33,7 +33,7 @@ export function ThemeToggle() {
       role="switch"
       aria-checked={isLight}
       aria-label={isLight ? "Switch to dark theme" : "Switch to light theme"}
-      className="relative w-16 h-8 rounded-full border border-quaternary/40 bg-quaternary/10 font-mono text-xs text-quaternary-fg transition-colors duration-200 cursor-pointer"
+      className="relative w-16 h-8 rounded-full border border-border-subtle bg-surface-inset/70 font-mono text-xs text-fg-strong hover:border-primary transition-colors duration-200 cursor-pointer"
     >
       <span
         aria-hidden="true"
@@ -49,7 +49,7 @@ export function ThemeToggle() {
       </span>
       <span
         aria-hidden="true"
-        className={`absolute top-0.5 left-0.5 w-6.5 h-6.5 rounded-full bg-quaternary transition-transform duration-200 ${
+        className={`absolute top-0.5 left-0.5 w-6.5 h-6.5 rounded-full bg-primary transition-transform duration-200 ${
           isLight ? "translate-x-8" : "translate-x-0"
         }`}
       />

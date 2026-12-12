@@ -1,6 +1,6 @@
 import { FaGithub, FaLinkedinIn } from "react-icons/fa";
 import { FaRegEnvelopeOpen } from "react-icons/fa6";
-import { contactInfo } from "@/data";
+import { contactInfo } from "@/data/profile";
 
 export function SocialLinks({ size = "md" }: { size?: "sm" | "md" }) {
   const sizeClass = size === "sm" ? "w-11 h-11" : "w-12 h-12";
@@ -28,7 +28,7 @@ export function SocialLinks({ size = "md" }: { size?: "sm" | "md" }) {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Kevin Harlley on GitHub"
-        className={`${sizeClass} rounded-full flex items-center justify-center border border-quaternary text-quaternary-fg hover:bg-quaternary hover:text-surface transition-colors duration-200`}
+        className={`${sizeClass} rounded-full flex items-center justify-center border border-secondary text-secondary-fg hover:bg-secondary hover:text-surface transition-colors duration-200`}
       >
         <FaGithub aria-hidden="true" className="text-lg" />
       </a>

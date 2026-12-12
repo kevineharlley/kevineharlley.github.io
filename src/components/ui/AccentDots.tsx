@@ -1,8 +1,8 @@
 import { ACCENT_BG, type Accent } from "@/lib/accent";
 
-const DOT_ACCENTS: Accent[] = ["primary", "secondary", "tertiary", "quaternary", "quinary"];
+const DOT_ACCENTS: Accent[] = ["primary", "secondary", "tertiary"];
 
-// Shared five-dot accent indicator used in the navbar and footer.
+// Three-dot Gold / Purple / Green signature used in the navbar and footer.
 export function AccentDots({ dotClassName = "" }: { dotClassName?: string }) {
   return (
     <>

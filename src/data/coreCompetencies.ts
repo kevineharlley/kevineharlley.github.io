@@ -1,109 +1,156 @@
-import type { Accent, CompetencyArea, CoreCompetency } from "./types";
+import type { CompetencyPillar } from "./types";
 
-export const competencyAreaMeta: Record<CompetencyArea, { label: string; accent: Accent; order: number }> = {
-  leadership: { label: "LEADERSHIP & ENTREPRENEURSHIP", accent: "tertiary", order: 1 },
-  product: { label: "PRODUCT & SOFTWARE DEVELOPMENT", accent: "secondary", order: 2 },
-  consulting: { label: "CONSULTING & BUSINESS ANALYSIS", accent: "primary", order: 3 },
-  itops: { label: "TECHNICAL SUPPORT & IT OPERATIONS", accent: "secondary", order: 4 },
-  research: { label: "RESEARCH & ANALYTICS", accent: "tertiary", order: 5 },
-  media: { label: "MEDIA & HUMAN-MACHINE INTERACTION", accent: "primary", order: 6 },
-};
+export type { CompetencyPillar } from "./types";
 
-export const competencyAreaOrder: CompetencyArea[] = (
-  Object.entries(competencyAreaMeta) as [CompetencyArea, (typeof competencyAreaMeta)[CompetencyArea]][]
-)
-  .sort((a, b) => a[1].order - b[1].order)
-  .map(([key]) => key);
-
-export const coreCompetencies: CoreCompetency[] = [
-  // Leadership & Entrepreneurship
-  { id: "technology-strategy", name: "Technology Strategy", level: 5, area: "leadership" },
-  { id: "strategic-planning", name: "Strategic Planning", level: 4, area: "leadership" },
-  { id: "executive-communication", name: "Executive Communication", level: 4, area: "leadership" },
-  { id: "entrepreneurship", name: "Entrepreneurship", level: 3, area: "leadership" },
-  { id: "startup-operations", name: "Startup Operations", level: 3, area: "leadership" },
-  { id: "startup-consulting-experience", name: "Startup Consulting Experience", level: 4, area: "leadership" },
-  { id: "business-growth-initiatives", name: "Business Growth Initiatives", level: 4, area: "leadership" },
-  { id: "entrepreneurship-ecosystem-participation", name: "Entrepreneurship Ecosystem Participation", level: 3, area: "leadership" },
-  { id: "global-business-environments", name: "Global Business Environments", level: 5, area: "leadership" },
-  { id: "cross-functional-collaboration", name: "Cross-Functional Collaboration", level: 5, area: "leadership" },
-  { id: "stakeholder-communication", name: "Stakeholder Communication", level: 4, area: "leadership" },
-
-  // Product & Software Development
-  { id: "software-development", name: "Software Development", level: 4, area: "product" },
-  { id: "agile-development", name: "Agile Development", level: 4, area: "product" },
-  { id: "product-delivery", name: "Product Delivery", level: 4, area: "product" },
-  { id: "product-management", name: "Product Management", level: 4, area: "product" },
-  { id: "testing-deployment", name: "Testing & Deployment", level: 3, area: "product" },
-  { id: "code-review", name: "Code Review", level: 3, area: "product" },
-  { id: "engineering-collaboration", name: "Engineering Collaboration", level: 3, area: "product" },
-  { id: "large-scale-software-engineering", name: "Large-Scale Software Engineering", level: 4, area: "product" },
-  { id: "cloud-technologies", name: "Cloud Technologies", level: 3, area: "product" },
-  { id: "product-thinking", name: "Product Thinking", level: 5, area: "product" },
-  { id: "solution-architecture", name: "Solution Architecture", level: 4, area: "product" },
-  { id: "product-strategy", name: "Product Strategy", level: 4, area: "product" },
-  { id: "product-configuration", name: "Product Configuration", level: 5, area: "product" },
-  { id: "system-customization", name: "System Customization", level: 3, area: "product" },
-  { id: "debugging", name: "Debugging", level: 4, area: "product" },
-  { id: "business-rule-implementation", name: "Business Rule Implementation", level: 4, area: "product" },
-
-  // Consulting & Business Analysis
-  { id: "technology-consulting", name: "Technology Consulting", level: 4, area: "consulting" },
-  { id: "enterprise-consulting", name: "Enterprise Consulting", level: 4, area: "consulting" },
-  { id: "business-analysis", name: "Business Analysis", level: 4, area: "consulting" },
-  { id: "financial-analysis", name: "Financial Analysis", level: 4, area: "consulting" },
-  { id: "process-improvement", name: "Process Improvement", level: 4, area: "consulting" },
-  { id: "requirements-analysis", name: "Requirements Analysis", level: 4, area: "consulting" },
-  { id: "stakeholder-management", name: "Stakeholder Management", level: 4, area: "consulting" },
-  { id: "client-engagement", name: "Client Engagement", level: 4, area: "consulting" },
-  { id: "digital-transformation", name: "Digital Transformation", level: 4, area: "consulting" },
-  { id: "strategic-technology-planning", name: "Strategic Technology Planning", level: 4, area: "consulting" },
-  { id: "technology-advisory", name: "Technology Advisory", level: 4, area: "consulting" },
-  { id: "system-implementation", name: "System Implementation", level: 4, area: "consulting" },
-  { id: "business-technology-alignment", name: "Business Technology Alignment", level: 4, area: "consulting" },
-  { id: "client-solutions", name: "Client Solutions", level: 4, area: "consulting" },
-  { id: "requirement-translation", name: "Requirement Translation", level: 4, area: "consulting" },
-  { id: "business-process-analysis", name: "Business Process Analysis", level: 4, area: "consulting" },
-
-  // Technical Support & IT Operations
-  { id: "it-support", name: "IT Support", level: 5, area: "itops" },
-  { id: "technical-troubleshooting", name: "Technical Troubleshooting", level: 5, area: "itops" },
-  { id: "incident-management", name: "Incident Management", level: 4, area: "itops" },
-  { id: "systems-administration", name: "Systems Administration", level: 5, area: "itops" },
-  { id: "enterprise-it-operations", name: "Enterprise IT Operations", level: 4, area: "itops" },
-  { id: "infrastructure-support", name: "Infrastructure Support", level: 4, area: "itops" },
-  { id: "infrastructure-operations", name: "Infrastructure Operations", level: 4, area: "itops" },
-  { id: "system-automation", name: "System Automation", level: 4, area: "itops" },
-  { id: "business-systems", name: "Business Systems", level: 4, area: "itops" },
-  { id: "solution-configuration", name: "Solution Configuration", level: 3, area: "itops" },
-  { id: "network-administration", name: "Network Administration", level: 3, area: "itops" },
-  { id: "enterprise-systems", name: "Enterprise Systems", level: 4, area: "itops" },
-  { id: "technology-deployment", name: "Technology Deployment", level: 4, area: "itops" },
-  { id: "user-enablement", name: "User Enablement", level: 4, area: "itops" },
-  { id: "configuration-management", name: "Configuration Management", level: 3, area: "itops" },
-  { id: "software-implementation", name: "Software Implementation", level: 4, area: "itops" },
-  { id: "operational-support", name: "Operational Support", level: 4, area: "itops" },
-
-  // Research & Analytics
-  { id: "research-support", name: "Research Support", level: 3, area: "research" },
-  { id: "research-methodology", name: "Research Methodology", level: 3, area: "research" },
-  { id: "data-collection", name: "Data Collection", level: 4, area: "research" },
-  { id: "data-analysis", name: "Data Analysis", level: 4, area: "research" },
-  { id: "technical-analysis", name: "Technical Analysis", level: 4, area: "research" },
-  { id: "technical-writing", name: "Technical Writing", level: 5, area: "research" },
-  { id: "experimental-processes", name: "Experimental Processes", level: 3, area: "research" },
-  { id: "scientific-collaboration", name: "Scientific Collaboration", level: 2, area: "research" },
-  { id: "documentation", name: "Documentation", level: 4, area: "research" },
-
-  // Media, Digital Footprint & Human-Machine Interaction
-  { id: "video-editing-production", name: "Video Editing & Production", level: 3, area: "media" },
-  { id: "3d-modeling-animation", name: "3D Modeling & Animation", level: 3, area: "media" },
-  { id: "music-production-audio-engineering", name: "Music Production & Audio Engineering", level: 3, area: "media" },
-  { id: "digital-design", name: "Digital Design", level: 3, area: "media" },
-  { id: "human-computer-interaction", name: "Human-Computer Interaction", level: 3, area: "media" },
-  { id: "user-experience-design", name: "User Experience (UX) Design", level: 3, area: "media" },
-  { id: "visual-communication", name: "Visual Communication", level: 3, area: "media" },
-  { id: "sound-design", name: "Sound Design", level: 3, area: "media" },
-  { id: "interactive-media", name: "Interactive Media", level: 3, area: "media" },
-  { id: "digital-storytelling", name: "Digital Storytelling", level: 3, area: "media" },
+export const competencyPillars: readonly CompetencyPillar[] = [
+  {
+    id: "product",
+    code: "Pillar 01",
+    title: "Enterprise Configuration & CPQ/ERP Architecture",
+    accent: "secondary",
+    summary:
+      "Architecting Configure-to-Order constraint engines, variant pricing logic, and reusable configuration frameworks at global manufacturing scale.",
+    capabilities: [
+      "Configure One CPQ Administration & Custom Extensions",
+      "SAP Variant Article & Oracle CPQ Integration",
+      "Reusable Rule Frameworks & Product Launch Templates",
+      "Manufacturing-to-Sales Constraint Modeling",
+      "Global Multi-Region Platform Consolidation",
+      "High-Accuracy Variant Validation (>90%)",
+    ],
+    architecturalEvidence: [
+      "Own Häfele's Configure-to-Order workstream supporting $20M+ in annual configurable product sales across 3,000+ internal and external users.",
+      "Consolidated fragmented legacy configuration tools onto a unified global platform, reducing annual platform costs by more than 88%.",
+      "Translated engineering and production constraints into interactive configuration launches generating $5M+ in new sales.",
+    ],
+    proofLinks: [
+      { label: "Inspect Häfele CTO", targetRegionId: "frontal" },
+      { label: "View RFC-01 Blueprint", targetRegionId: "occipital" },
+    ],
+  },
+  {
+    id: "research",
+    code: "Pillar 02",
+    title: "Full-Stack Systems, Compilers & Applied Signals",
+    accent: "primary",
+    summary:
+      "Designing full-stack TypeScript/React applications, compiler frontend translations, and biometric EEG signal acquisition pipelines.",
+    capabilities: [
+      "TypeScript, React, Next.js & Node.js Engineering",
+      "High-Level Synthesis (Google XLS) & C++ Frontend Tooling",
+      "EEG Stimulus & Signal Correlation Pipelines (Java/MySQL)",
+      "Relational Data Modeling & GraphQL APIs",
+      "Automated Regression & Functional Verification",
+      "VHDL & Hardware-Software Co-Design",
+    ],
+    architecturalEvidence: [
+      "Implemented C++ struct and class translation support in Python for Google's XLS high-level synthesis compiler toolchain with full regression validation.",
+      "Built DePauw's Java/MySQL EEG biometric pipeline linking controlled visual stimuli to structured brainwave correlation datasets.",
+      "Delivered a full-stack relational vendor and procurement tracking platform for DePauw's Computer Science senior capstone.",
+    ],
+    proofLinks: [
+      { label: "Inspect Technical Stack", targetRegionId: "temporal" },
+      { label: "View Education & EEG", targetRegionId: "hippocampus" },
+    ],
+  },
+  {
+    id: "media",
+    code: "Pillar 03",
+    title: "Spatial HCI, 3D WebGL & Broadcast Systems",
+    accent: "primary",
+    summary:
+      "Crafting hardware-inspired spatial interfaces, theme-reactive GLSL shaders, mechanical CAD workflows, and zero-downtime live AV systems.",
+    capabilities: [
+      "React Three Fiber, Three.js & Custom GLSL Shaders",
+      "Theme-Reactive & WCAG-Compliant Spatial UI",
+      "Mechanical CAD (Autodesk Inventor, Fusion 360, AutoCAD)",
+      "3D Asset Modeling & Motion (Blender, After Effects)",
+      "Live Event Broadcast & Signal Routing",
+      "Audio Production & DSP (Ableton Live, Max for Live)",
+    ],
+    architecturalEvidence: [
+      "Architected this Brain-Silicon 3D spatial engine with an 8-stop optical axon spline, custom GLSL shaders, and bidirectional 2D/3D telemetry.",
+      "Served as technical broadcast lead for Washington University live campus events, maintaining zero-downtime audio, video, and projection routing.",
+      "Applied Autodesk Inventor, Fusion 360, and Final Cut Pro across engineering prototypes and university digital communications.",
+    ],
+    proofLinks: [
+      { label: "Explore 3D RFCs", targetRegionId: "occipital" },
+      { label: "View Broadcast Ops", targetRegionId: "cerebellum" },
+    ],
+  },
+  {
+    id: "consulting",
+    code: "Pillar 04",
+    title: "Technical Consulting & Cross-Functional Delivery",
+    accent: "tertiary",
+    summary:
+      "Translating ambiguous business requirements into prioritized backlogs, end-to-end process architectures, and Agile client deliverables.",
+    capabilities: [
+      "Global ERP & CRM Discovery-to-Hypercare Delivery",
+      "Current/Future-State Process & System Mapping",
+      "Agile Ceremonies & Backlog Governance (600+ Stories)",
+      "Reporting & Analytics Workstream Leadership",
+      "Offshore Engineering & UAT Coordination",
+      "Executive Demos & Stakeholder Alignment",
+    ],
+    architecturalEvidence: [
+      "Supported two $5M+ global Oracle CPQ and Salesforce ERP implementations at Deloitte from discovery through deployment and hypercare.",
+      "Led the Reporting & Analytics workstream and managed a 600+ user story backlog across 100+ tested system features.",
+      "Partnered directly with founders at Qstodian to align product engineering, branding, and pilot launches for QTotal, QSend, and QSelect.",
+    ],
+    proofLinks: [
+      { label: "Inspect Deloitte Delivery", targetRegionId: "frontal" },
+      { label: "View RFC-02 ERP", targetRegionId: "occipital" },
+    ],
+  },
+  {
+    id: "itops",
+    code: "Pillar 05",
+    title: "Cyber-Recovery, Infrastructure & IT Governance",
+    accent: "secondary",
+    summary:
+      "Restoring critical enterprise platforms after severe outages, hardening security governance, and executing campus-scale network upgrades.",
+    capabilities: [
+      "Post-Incident Enterprise System Recovery",
+      "Backup, Disaster Recovery & Virtualization Ops",
+      "ISO14001 Internal Audit & Security Governance",
+      "Enterprise Access Control & User Enablement",
+      "Campus-Scale Network Documentation & Deployment",
+      "Hardware Asset Lifecycle & Troubleshooting",
+    ],
+    architecturalEvidence: [
+      "Partnered with IT and external security consultants at Häfele to rebuild Configure-to-Order operations in under 6 months after a global cyber-attack.",
+      "Owned backup, disaster recovery validation, virtualization, and ISO14001 internal audit coordination at AI Energy Group.",
+      "Mapped network infrastructure across 14 DePauw University facilities in Visio during a campus-wide network transformation.",
+    ],
+    proofLinks: [
+      { label: "Inspect Recovery Impact", targetRegionId: "frontal" },
+      { label: "Get in Touch", targetRegionId: "brainstem" },
+    ],
+  },
+  {
+    id: "leadership",
+    code: "Pillar 06",
+    title: "Technology Strategy, Analytics & Venture Execution",
+    accent: "tertiary",
+    summary:
+      "Combining Engineering Management and Data Analytics training with startup execution and high-growth organizational leadership.",
+    capabilities: [
+      "Engineering Management & Data Analytics (M.Eng.)",
+      "Go-To-Market Planning & Startup Pilot Execution",
+      "Executive Communication & Strategic Roadmapping",
+      "KPI Telemetry (Power BI, Tableau, SQL, Excel)",
+      "Cross-Cultural Team & Organization Scaling",
+      "Budgeting, Sponsorship & Event Operations",
+    ],
+    architecturalEvidence: [
+      "Scaled DePauw's first African Students Association as President, growing membership by 200%+ and directing a flagship showcase for 180+ attendees.",
+      "Recipient of the Skandalaris Center Grant and WashU Graduate Affiliation Scholarship while completing an M.Eng. in Engineering Management.",
+      "Guided go-to-market execution and C++ tablet product delivery for Qstodian's smart-facility occupancy analytics launch.",
+    ],
+    proofLinks: [
+      { label: "Inspect Leadership", targetRegionId: "cerebellum" },
+      { label: "View Honors & M.Eng.", targetRegionId: "hippocampus" },
+    ],
+  },
 ];

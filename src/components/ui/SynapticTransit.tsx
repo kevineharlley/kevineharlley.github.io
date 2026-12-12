@@ -13,7 +13,7 @@ export function SynapticTransit({ regionId }: SynapticTransitProps) {
       data-synaptic-transit={region.stopIndex}
       data-region-index={region.stopIndex - 1}
       aria-hidden="true"
-      className="relative w-full h-[46svh] min-h-[18rem] motion-reduce:h-12 motion-reduce:min-h-0 pointer-events-none"
+      className="relative w-full h-[24svh] min-h-[9.5rem] motion-reduce:h-12 motion-reduce:min-h-0 pointer-events-none"
     />
   );
 }

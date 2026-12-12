@@ -1,8 +1,12 @@
 import type { IconType } from "react-icons";
-import type { BrandTone } from "@/data/types";
-import { ACCENT_BG, ACCENT_CHIP_BORDER, ACCENT_TEXT, type Accent } from "@/lib/accent";
-
-const MAX_SKILL_LEVEL = 5;
+import type { BrandTone, TechApplicationBadge } from "@/data/types";
+import {
+  ACCENT_BG_SOFT,
+  ACCENT_BORDER_SOFT,
+  ACCENT_CHIP_BORDER,
+  ACCENT_TEXT,
+  type Accent,
+} from "@/lib/accent";
 
 const BRAND_TONE_TEXT: Record<BrandTone, string> = {
   neutral: "text-fg-strong",
@@ -20,13 +24,13 @@ const BRAND_TONE_TEXT: Record<BrandTone, string> = {
 export function SkillChip({
   icon: Icon,
   name,
-  level,
+  applicationBadge,
   accent = "primary",
   brandTone,
 }: {
   icon: IconType;
   name: string;
-  level: number;
+  applicationBadge: TechApplicationBadge;
   accent?: Accent;
   brandTone?: BrandTone;
 }) {
@@ -34,23 +38,21 @@ export function SkillChip({
 
   return (
     <div
-      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} flex flex-col items-center gap-2 p-5 rounded-lg interactive-lift`}
+      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} flex items-center gap-3 p-3.5 rounded-lg interactive-lift`}
     >
-      <div className="flex gap-1" aria-hidden="true">
-        {Array.from({ length: MAX_SKILL_LEVEL }).map((_, i) => (
-          <span
-            key={i}
-            className={`block w-3.5 h-2 rounded-xs ${
-              i < level ? ACCENT_BG[accent] : "bg-surface-inset"
-            }`}
-          />
-        ))}
+      <div className="w-9 h-9 rounded-md bg-surface-inset/50 border border-border-subtle flex items-center justify-center shrink-0">
+        {Icon && <Icon aria-hidden="true" className={`text-xl ${iconColorClass}`} />}
       </div>
-      <span className="sr-only">
-        Proficiency {level} of {MAX_SKILL_LEVEL}
-      </span>
-      {Icon && <Icon aria-hidden="true" className={`text-3xl ${iconColorClass} drop-shadow-sm`} />}
-      <span className="text-sm font-medium text-center text-fg-strong leading-tight">{name}</span>
+      <div className="min-w-0 flex flex-col gap-1">
+        <span className="text-sm font-medium text-fg-strong leading-tight truncate">
+          {name}
+        </span>
+        <span
+          className={`self-start text-[10px] font-mono tracking-wider uppercase px-1.5 py-0.5 rounded-xs border ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]} leading-none`}
+        >
+          {applicationBadge}
+        </span>
+      </div>
     </div>
   );
 }

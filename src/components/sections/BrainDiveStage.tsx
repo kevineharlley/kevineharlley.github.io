@@ -6,12 +6,17 @@ import { EegHorizonWave } from "@/components/circuit/EegHorizonWave";
 import type { BrainDomainId, BrainRegionId } from "@/components/circuit/types";
 import { BRAIN_REGION_BY_ID } from "@/data/profile";
 import {
+  getTransientDiveState,
   initBrainDiveScrollTracker,
   navigateToBrainRegion,
   setHoveredDorsalDomain,
   subscribeTransientDive,
   useBrainDiveUi,
 } from "@/lib/brainDiveStore";
+import {
+  getReducedMotionSnapshot,
+  subscribeReducedMotion,
+} from "@/lib/themeMotionStore";
 
 export function BrainDiveStage() {
   const plane0Ref = useRef<HTMLDivElement>(null);
@@ -30,7 +35,7 @@ export function BrainDiveStage() {
   const handleDomainSelect = useCallback(
     (_domain: BrainDomainId, regionId?: BrainRegionId) => {
       if (regionId) {
-        navigateToBrainRegion(regionId, "transit");
+        navigateToBrainRegion(regionId, "section");
       }
     },
     []
@@ -51,7 +56,7 @@ export function BrainDiveStage() {
       continuousStop: number,
       readingBlend: number
     ) => {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduced = getReducedMotionSnapshot();
       if (!reduced) {
         // Plane 0 (0.12x) & Plane 2 (0.55x) & Plane 4.5 (1.25x) GPU compositor parallax
         if (plane0Ref.current) {
@@ -83,9 +88,21 @@ export function BrainDiveStage() {
       }
     };
 
-    return subscribeTransientDive((dive) => {
+    const initial = getTransientDiveState();
+    applyTransforms(initial.pageProgress, initial.continuousStop, initial.readingBlend);
+
+    const unsubDive = subscribeTransientDive((dive) => {
       applyTransforms(dive.pageProgress, dive.continuousStop, dive.readingBlend);
     });
+    const unsubMotion = subscribeReducedMotion(() => {
+      const current = getTransientDiveState();
+      applyTransforms(current.pageProgress, current.continuousStop, current.readingBlend);
+    });
+
+    return () => {
+      unsubDive();
+      unsubMotion();
+    };
   }, [sceneReady]);
 
   const effectiveRegionId = previewRegionId ?? activeRegionId;
@@ -99,13 +116,13 @@ export function BrainDiveStage() {
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-void"
     >
-      {/* Plane 0 (0.12x): Technical Oscillograph Blueprint Grid & Radial Core Aura */}
+      {/* Plane 0 (0.12x): Sleet-Metal Coordinate Grid & Subtle Core Aura */}
       <div
         ref={plane0Ref}
         className="pointer-events-none absolute -inset-24 will-change-transform"
       >
-        <div className="absolute inset-0 opacity-28 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.14)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.14)_1px,transparent_1px)] bg-[size:44px_44px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgb(from_var(--color-quinary)_r_g_b/0.13)_0%,rgb(from_var(--color-secondary)_r_g_b/0.09)_30%,transparent_68%)]" />
+        <div className="absolute inset-0 opacity-24 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.1)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.1)_1px,transparent_1px)] bg-[size:44px_44px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgb(from_var(--color-primary)_r_g_b/0.07)_0%,rgb(from_var(--color-secondary)_r_g_b/0.06)_32%,transparent_68%)]" />
       </div>
 
       {/* Zero-CLS Dorsal Cyber-Brain fallback until WebGL textures upload */}
@@ -148,12 +165,12 @@ export function BrainDiveStage() {
         />
       </div>
 
-      {/* Plane 4.5 (1.25x): Foreground Micro-Reticle Brackets & Adaptive Readability Scrim */}
+      {/* Plane 4.5 (1.25x): Subtle Foreground Depth Vignette & Adaptive Readability Scrim */}
       <div
         ref={plane45Ref}
         className="pointer-events-none absolute -inset-28 z-[4] opacity-25 will-change-transform"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_25%,rgb(from_var(--color-primary)_r_g_b/0.08)_0%,transparent_38%),radial-gradient(circle_at_80%_75%,rgb(from_var(--color-quaternary)_r_g_b/0.09)_0%,transparent_42%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_25%,rgb(from_var(--color-primary)_r_g_b/0.06)_0%,transparent_38%),radial-gradient(circle_at_80%_75%,rgb(from_var(--color-tertiary)_r_g_b/0.06)_0%,transparent_42%)]" />
       </div>
 
       <div

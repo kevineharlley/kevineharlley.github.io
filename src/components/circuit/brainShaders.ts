@@ -19,14 +19,14 @@ import {
 import type { ResolvedThemePalette } from "./types";
 
 const DARK_DEFAULTS: ResolvedThemePalette = {
-  primary: "#f8ab1c",
-  secondary: "#8c2cfb",
-  tertiary: "#17c94b",
-  quaternary: "#2be8c9",
-  quinary: "#ff005d",
-  voidColor: "#06060f",
-  surfaceColor: "#0d0d1e",
-  boardColor: "#0f4e5f",
+  primary: "#eab308",
+  secondary: "#9333ea",
+  tertiary: "#16a34a",
+  quaternary: "#7c90a6",
+  quinary: "#c29546",
+  voidColor: "#090c10",
+  surfaceColor: "#141a23",
+  boardColor: "#222c3a",
   isLight: false,
 };
 
@@ -357,15 +357,15 @@ export function createInterposerGlassShaderParams(opts: {
 
         vec3 busTint = uQuaternary;
         if (length(vWorldPos.xz) < 1.15) {
-          busTint = uQuinary;
-        } else if (vWorldPos.z < -0.85) {
           busTint = uPrimary;
-        } else if (vWorldPos.z > 1.65) {
-          busTint = uQuaternary;
-        } else if (abs(vWorldPos.x) > 1.92) {
-          busTint = uTertiary;
-        } else {
+        } else if (vWorldPos.z < -0.85) {
           busTint = uSecondary;
+        } else if (vWorldPos.z > 1.65) {
+          busTint = uSecondary;
+        } else if (abs(vWorldPos.x) > 1.92) {
+          busTint = uPrimary;
+        } else {
+          busTint = uTertiary;
         }
 
         float flow = sin(

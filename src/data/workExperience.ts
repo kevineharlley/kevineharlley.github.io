@@ -1,14 +1,24 @@
 import { FaVideo } from "react-icons/fa";
-import type { WorkExperience } from "./types";
+import type { ExperienceKpiItem, WorkExperience } from "./types";
 
-export type { WorkExperience } from "./types";
+export type { ExperienceKpiItem, WorkExperience } from "./types";
+
+export const experienceKpis: readonly ExperienceKpiItem[] = [
+  { id: "kpi-cto-sales", value: "$20M+", label: "CTO Annual Sales", accent: "secondary" },
+  { id: "kpi-cost-cut", value: ">88%", label: "Platform Cost Cut", accent: "primary" },
+  { id: "kpi-recovery", value: "<6 mo", label: "Cyber-Recovery", accent: "tertiary" },
+  { id: "kpi-erp", value: "2× $5M+", label: "Global ERP/CPQ", accent: "secondary" },
+  { id: "kpi-xls", value: "XLS HLS", label: "Google Compiler", accent: "primary" },
+];
 
 export const workExperiences: WorkExperience[] = [
   {
     id: "hafele",
-    company: "Hafele",
+    company: "Häfele",
     role: "Configuration Engineer/Developer",
     dateRange: "January 2023 — Present",
+    tier: "primary",
+    kpis: ["$20M+ CTO Sales", ">88% Cost Reduction", "<6 mo Cyber-Recovery", "3,000+ Users · >90% Accuracy"],
     summary:
       "Own the Configure-to-Order workstream as administrator/developer for Configure One CPQ and SAP Variant Article, supporting $20M+ in annual configurable product sales.",
     details: [
@@ -22,13 +32,15 @@ export const workExperiences: WorkExperience[] = [
       "Led configuration design reviews and requirement-gathering as subject matter expert for Configure One CPQ and SAP Variant Article, supporting the global Configuration Platform Strategy across multiple regions and business units.",
     ],
     logo: "/images/logos/hafele.webp",
-    accent: "quaternary",
+    accent: "secondary",
   },
   {
     id: "deloitte",
     company: "Deloitte",
     role: "Solutions Engineering Analyst",
     dateRange: "September 2021 — January 2023",
+    tier: "primary",
+    kpis: ["2× $5M+ Programs", "600+ User Stories", "100+ Features Tested"],
     summary:
       "Supported two global ERP/CPQ implementation programs valued at $5M+ each, leading requirements, Agile delivery and reporting workstreams.",
     details: [
@@ -48,6 +60,8 @@ export const workExperiences: WorkExperience[] = [
     company: "Google",
     role: "Software Engineering Intern",
     dateRange: "May 2020 — August 2020",
+    tier: "primary",
+    kpis: ["XLS HLS Compiler", "C++ Class/Struct Frontend", "Regression Validation"],
     summary:
       "Contributed to the Google XLS hardware synthesis toolchain used to translate high-level logic into synthesizable designs.",
     details: [
@@ -65,6 +79,8 @@ export const workExperiences: WorkExperience[] = [
     company: "Qstodian",
     role: "Technology & Strategy Consultant",
     dateRange: "May 2019 — August 2019",
+    tier: "foundation",
+    kpis: ["QTotal · QSend · QSelect", "C++ Tablet Features"],
     summary:
       "Helped launch Qstodian's flagship product, QTotal, from website design through first customer pilots.",
     details: [
@@ -83,6 +99,8 @@ export const workExperiences: WorkExperience[] = [
     company: "Washington University in St. Louis",
     role: "Media Services Intern",
     dateRange: "August 2018 — March 2019",
+    tier: "foundation",
+    kpis: ["Live Broadcast Lead", "Zero-Downtime AV"],
     summary:
       "Ran live production for campus events, managing broadcast, control room technology and post-production editing.",
     details: [
@@ -100,6 +118,8 @@ export const workExperiences: WorkExperience[] = [
     company: "AI Energy Group",
     role: "Information Technology Intern",
     dateRange: "August 2017 — August 2018",
+    tier: "foundation",
+    kpis: ["ISO14001 Audit Prep", "DR & Virtualization"],
     summary: "Managed IT infrastructure, security, and technical support across AI Energy Group's systems.",
     details: [
       "Maintained and enhanced the company website using HTML, CSS and WordPress, improving usability, content delivery and customer engagement.",
@@ -117,6 +137,8 @@ export const workExperiences: WorkExperience[] = [
     company: "DePauw University",
     role: "Information Technology Associate",
     dateRange: "August 2014 — May 2017",
+    tier: "foundation",
+    kpis: ["14 Facilities Mapped", "Campus Network Upgrade"],
     summary:
       "Supported a campus-wide network transformation project and delivered front-line IT support for faculty, staff and students.",
     details: [
@@ -135,6 +157,8 @@ export const workExperiences: WorkExperience[] = [
     company: "DePauw University",
     role: "Science Research Fellow",
     dateRange: "August 2014 — May 2017",
+    tier: "foundation",
+    kpis: ["Java/MySQL EEG Pipeline", "Biometric Research"],
     summary:
       "Designed a Java/MySQL EEG data collection and analysis pipeline to research brainwave-based biometric authentication.",
     details: [
@@ -145,6 +169,6 @@ export const workExperiences: WorkExperience[] = [
       "Contributed to the design and execution of controlled experiments intended to measure and compare individual brainwave patterns.",
     ],
     logo: "/images/logos/depauw.webp",
-    accent: "secondary",
+    accent: "tertiary",
   },
 ];

@@ -1,9 +1,9 @@
 export * from "./types";
-export { workExperiences, type WorkExperience } from "./workExperience";
+export { experienceKpis, workExperiences, type ExperienceKpiItem, type WorkExperience } from "./workExperience";
 export { technologies, techGroupMeta, techGroupOrder } from "./technologies";
-export { coreCompetencies, competencyAreaMeta, competencyAreaOrder } from "./coreCompetencies";
+export { competencyPillars, type CompetencyPillar } from "./coreCompetencies";
 export { otherExperiences } from "./otherExperience";
-export { projects } from "./projects";
+export { projectDomainFilters, projects, type Project, type ProjectDomain } from "./projects";
 export { education } from "./education";
 export { awards } from "./awards";
 export {

@@ -10,7 +10,7 @@
 
 import { Canvas, useFrame, useThree, type RootState } from "@react-three/fiber";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
-import { damp, damp3 } from "maath/easing";
+import { damp3 } from "maath/easing";
 import {
   Component,
   useCallback,
@@ -18,7 +18,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ErrorInfo,
   type ReactNode,
 } from "react";
@@ -27,33 +26,14 @@ import {
   getTransientDiveState,
   subscribeTransientDive,
 } from "@/lib/brainDiveStore";
+import { useFrameGovernor, useReducedMotion } from "@/lib/themeMotionStore";
 import { BrainSiliconStack } from "./BrainSiliconStack";
 import {
-  buildBrainAxonNetwork,
+  buildFlightCurves,
   sampleCameraPoseAtStop,
 } from "./neurons/splinePath";
 import { SiliconNeuronNetwork } from "./SiliconNeuronNetwork";
 import type { BrainSceneProps } from "./types";
-
-// ── Reduced-motion external store (React 19 hydration-safe) ────────────────
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const mql = window.matchMedia(REDUCED_MOTION_QUERY);
-  mql.addEventListener("change", callback);
-  return () => mql.removeEventListener("change", callback);
-}
-
-function getReducedMotionSnapshot(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
-function getReducedMotionServerSnapshot(): boolean {
-  return false;
-}
 
 // ── Error Boundary for WebGL Unsupported / Context Crash ───────────────────
 
@@ -102,12 +82,20 @@ const WORLD_UP = new Vector3(0, 1, 0);
 function NeuralSplineCameraRig({
   reducedMotion,
   isMobile,
+  isActive,
 }: {
   reducedMotion: boolean;
   isMobile: boolean;
+  isActive: boolean;
 }) {
   const { camera, size, invalidate } = useThree();
-  const curves = useMemo(() => buildBrainAxonNetwork(true), []);
+  const curves = useMemo(() => buildFlightCurves(), []);
+
+  useEffect(() => {
+    if (isActive) {
+      invalidate();
+    }
+  }, [invalidate, isActive]);
 
   const currentCamRef = useRef(new Vector3(0, 11.4, 8.0));
   const currentTargetRef = useRef(new Vector3(0, -0.15, 0.22));
@@ -206,7 +194,6 @@ function NeuralSplineCameraRig({
       const smoothTime = 0.16;
       damp3(currentCamRef.current, DESIRED_CAM, smoothTime, delta);
       damp3(currentTargetRef.current, DESIRED_TARGET, smoothTime, delta);
-      void damp;
     }
 
     camera.position.copy(currentCamRef.current);
@@ -235,11 +222,8 @@ export function ChipScene({
     typeof document !== "undefined" ? document.body : undefined
   );
 
-  const reducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    getReducedMotionServerSnapshot
-  );
+  const reducedMotion = useReducedMotion();
+  const isGovernorActive = useFrameGovernor();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -298,7 +282,7 @@ export function ChipScene({
         <WebGLErrorBoundary>
           <Canvas
             className="w-full h-full"
-            frameloop={isInView && !reducedMotion ? "always" : "demand"}
+            frameloop={isInView && isGovernorActive && !reducedMotion ? "always" : "demand"}
             dpr={isMobile ? [1, 1.25] : [1, 1.75]}
             eventSource={eventSource}
             eventPrefix="client"
@@ -313,6 +297,7 @@ export function ChipScene({
             <NeuralSplineCameraRig
               reducedMotion={reducedMotion}
               isMobile={isMobile}
+              isActive={isInView && isGovernorActive}
             />
             <BrainSiliconStack
               reducedMotion={reducedMotion}

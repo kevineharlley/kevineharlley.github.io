@@ -7,9 +7,15 @@
 //   • Dynamically morphs waveform harmonics & theme accent colors per `activeDomainId`,
 //     `scrollVelocity`, and `[data-theme="light"]` contrast.
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { subscribeTransientDive } from "@/lib/brainDiveStore";
-import { readThemePaletteFromCSS } from "./brainShaders";
+import {
+  getFrameGovernorSnapshot,
+  getThemePaletteSnapshot,
+  subscribeFrameGovernor,
+  subscribeThemePalette,
+  useReducedMotion,
+} from "@/lib/themeMotionStore";
 import type { BrainDomainId, BrainRegionId, ResolvedThemePalette } from "./types";
 
 type ActiveWaveId = BrainDomainId | BrainRegionId | null;
@@ -17,24 +23,6 @@ type ActiveWaveId = BrainDomainId | BrainRegionId | null;
 interface EegHorizonWaveProps {
   activeDomainId: ActiveWaveId;
   scrollVelocity?: number;
-}
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const mql = window.matchMedia(REDUCED_MOTION_QUERY);
-  mql.addEventListener("change", callback);
-  return () => mql.removeEventListener("change", callback);
-}
-
-function getReducedMotionSnapshot(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
-function getReducedMotionServerSnapshot(): boolean {
-  return false;
 }
 
 /** Synthesizes domain-characteristic normalized vertical displacement in [-1, +1]. */
@@ -127,22 +115,19 @@ function resolveWaveAccents(
 ): { main: string; harmonic: string; core: string } {
   switch (domain) {
     case "frontal":
+    case "occipital":
+    case "cerebellum":
       return { main: palette.secondary, harmonic: palette.quaternary, core: palette.primary };
     case "parietal":
-      return { main: palette.tertiary, harmonic: palette.quaternary, core: palette.secondary };
-    case "temporal":
     case "hippocampus":
-      return { main: palette.primary, harmonic: palette.quaternary, core: palette.primary };
-    case "occipital":
+      return { main: palette.tertiary, harmonic: palette.quaternary, core: palette.primary };
+    case "temporal":
     case "brainstem":
-      return { main: palette.quaternary, harmonic: palette.secondary, core: palette.quaternary };
-    case "cerebellum":
-      return { main: palette.tertiary, harmonic: palette.primary, core: palette.tertiary };
     case "hub":
     case "thalamus":
-      return { main: palette.quinary, harmonic: palette.primary, core: palette.quinary };
+      return { main: palette.primary, harmonic: palette.quaternary, core: palette.secondary };
     default:
-      return { main: palette.quaternary, harmonic: palette.secondary, core: palette.quinary };
+      return { main: palette.primary, harmonic: palette.quaternary, core: palette.secondary };
   }
 }
 
@@ -153,20 +138,18 @@ export function EegHorizonWave({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const domainRef = useRef<ActiveWaveId>(activeDomainId);
   const velocityRef = useRef(scrollVelocity);
-  const paletteRef = useRef<ResolvedThemePalette>(readThemePaletteFromCSS());
+  const paletteRef = useRef<ResolvedThemePalette>(getThemePaletteSnapshot());
   const isInViewRef = useRef(true);
+  const isGovernorActiveRef = useRef(getFrameGovernorSnapshot());
+  const wavePointsRef = useRef<Float32Array>(new Float32Array(261 * 3));
   const drawStaticFrameRef = useRef<(() => void) | null>(null);
 
-  const reducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    getReducedMotionServerSnapshot
-  );
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     domainRef.current = activeDomainId;
     velocityRef.current = scrollVelocity;
-    if (reducedMotion) {
+    if (reducedMotion || !isGovernorActiveRef.current) {
       drawStaticFrameRef.current?.();
     }
   }, [activeDomainId, reducedMotion, scrollVelocity]);
@@ -233,6 +216,29 @@ export function EegHorizonWave({
       ctx.restore();
 
       const steps = Math.min(260, Math.max(120, Math.round(width / 5)));
+      const pointCount = steps + 1;
+      if (wavePointsRef.current.length < pointCount * 3) {
+        wavePointsRef.current = new Float32Array(pointCount * 3);
+      }
+      const wavePoints = wavePointsRef.current;
+
+      // Single-pass precomputed wave points array (x, secondaryY, primaryY)
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = u * width;
+        const centered = (u - 0.5) * 2; // -1 .. +1
+        const sinPi = Math.sin(u * Math.PI);
+        const secBell = 0.24 + 0.76 * Math.exp(-centered * centered * 3.8);
+        const primBell = 0.22 + 0.78 * Math.exp(-centered * centered * 3.4);
+        const coreBurst = 1 + 0.35 * Math.exp(-centered * centered * 42.0);
+        const { primary, secondary } = sampleDomainWave(domain, centered, timeSeconds);
+
+        const base = i * 3;
+        wavePoints[base] = x;
+        wavePoints[base + 1] = midY + secondary * baseAmp * 0.78 * sinPi * secBell;
+        wavePoints[base + 2] =
+          midY + primary * baseAmp * Math.pow(sinPi, 0.75) * primBell * coreBurst;
+      }
 
       // 2. Secondary harmonic trace
       ctx.save();
@@ -241,20 +247,14 @@ export function EegHorizonWave({
       ctx.lineWidth = 1.35;
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const x = u * width;
-        const centered = (u - 0.5) * 2; // -1 .. +1
-        const edgeFade = Math.sin(u * Math.PI);
-        const brainBell = 0.24 + 0.76 * Math.exp(-centered * centered * 3.8);
-        const { secondary } = sampleDomainWave(domain, centered, timeSeconds);
-        const y = midY + secondary * baseAmp * 0.78 * edgeFade * brainBell;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        const base = i * 3;
+        if (i === 0) ctx.moveTo(wavePoints[base], wavePoints[base + 1]);
+        else ctx.lineTo(wavePoints[base], wavePoints[base + 1]);
       }
       ctx.stroke();
       ctx.restore();
 
-      // 3. Primary glowing EEG oscilloscope carrier beam
+      // 3. Primary EEG oscilloscope carrier beam via dual-stroke glow pass
       const mainGrad = ctx.createLinearGradient(0, midY, width, midY);
       mainGrad.addColorStop(0, "transparent");
       mainGrad.addColorStop(0.12, colors.main);
@@ -263,26 +263,25 @@ export function EegHorizonWave({
       mainGrad.addColorStop(0.88, colors.main);
       mainGrad.addColorStop(1, "transparent");
 
-      ctx.save();
-      ctx.globalAlpha = isLight ? 0.86 : 0.92;
-      ctx.strokeStyle = mainGrad;
-      ctx.lineWidth = isLight ? 2.1 : 2.25;
-      ctx.shadowColor = colors.main;
-      ctx.shadowBlur = isLight ? 4 : 12;
-      ctx.beginPath();
+      const primaryPath = new Path2D();
       for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const x = u * width;
-        const centered = (u - 0.5) * 2;
-        const edgeFade = Math.pow(Math.sin(u * Math.PI), 0.75);
-        const brainBell = 0.22 + 0.78 * Math.exp(-centered * centered * 3.4);
-        const coreBurst = 1 + 0.35 * Math.exp(-centered * centered * 42.0);
-        const { primary } = sampleDomainWave(domain, centered, timeSeconds);
-        const y = midY + primary * baseAmp * edgeFade * brainBell * coreBurst;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        const base = i * 3;
+        if (i === 0) primaryPath.moveTo(wavePoints[base], wavePoints[base + 2]);
+        else primaryPath.lineTo(wavePoints[base], wavePoints[base + 2]);
       }
-      ctx.stroke();
+
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = mainGrad;
+      // Wide soft outer bloom stroke
+      ctx.globalAlpha = isLight ? 0.16 : 0.24;
+      ctx.lineWidth = isLight ? 5.5 : 8.5;
+      ctx.stroke(primaryPath);
+      // Crisp inner core stroke
+      ctx.globalAlpha = isLight ? 0.88 : 0.94;
+      ctx.lineWidth = isLight ? 2.1 : 2.25;
+      ctx.stroke(primaryPath);
       ctx.restore();
 
       // 4. Temporal Entry/Exit Flares (x ≈ 26% & 74%) + Central Thalamus Core Burst (x = 50%)
@@ -309,7 +308,7 @@ export function EegHorizonWave({
     drawStaticFrameRef.current = () => renderFrame(1.4);
 
     const tick = (now: number) => {
-      if (!isInViewRef.current || reducedMotion) {
+      if (!isInViewRef.current || !isGovernorActiveRef.current || reducedMotion) {
         rafId = 0;
         return;
       }
@@ -326,18 +325,19 @@ export function EegHorizonWave({
         renderFrame(1.4);
         return;
       }
-      if (isInViewRef.current && !rafId) {
+      if (isInViewRef.current && isGovernorActiveRef.current && !rafId) {
         rafId = requestAnimationFrame(tick);
       }
     };
 
     resize();
-    paletteRef.current = readThemePaletteFromCSS();
+    paletteRef.current = getThemePaletteSnapshot();
+    isGovernorActiveRef.current = getFrameGovernorSnapshot();
     startLoopIfEligible();
 
     const resizeObserver = new ResizeObserver(() => {
       resize();
-      if (reducedMotion || !isInViewRef.current) {
+      if (reducedMotion || !isInViewRef.current || !isGovernorActiveRef.current) {
         renderFrame(1.4);
       }
     });
@@ -359,15 +359,22 @@ export function EegHorizonWave({
     );
     intersectionObserver.observe(canvas);
 
-    const themeObserver = new MutationObserver(() => {
-      paletteRef.current = readThemePaletteFromCSS();
-      if (reducedMotion || !isInViewRef.current) {
+    const unsubTheme = subscribeThemePalette(() => {
+      paletteRef.current = getThemePaletteSnapshot();
+      if (reducedMotion || !isInViewRef.current || !isGovernorActiveRef.current) {
         renderFrame(1.4);
       }
     });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class", "style"],
+
+    const unsubGovernor = subscribeFrameGovernor(() => {
+      const active = getFrameGovernorSnapshot();
+      isGovernorActiveRef.current = active;
+      if (active) {
+        startLoopIfEligible();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
     });
 
     return () => {
@@ -375,7 +382,8 @@ export function EegHorizonWave({
       if (rafId) cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
-      themeObserver.disconnect();
+      unsubTheme();
+      unsubGovernor();
     };
   }, [reducedMotion]);
 

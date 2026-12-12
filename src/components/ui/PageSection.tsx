@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import type { SectionFramingMode } from "@/data/types";
+import type { BrainRegionId, SectionFramingMode } from "@/data/types";
 import type { Accent } from "@/lib/accent";
 
 type PageSectionProps = {
@@ -8,6 +8,7 @@ type PageSectionProps = {
   title: string;
   accent: Accent;
   stratum?: string;
+  regionId?: BrainRegionId;
   framingMode?: SectionFramingMode;
   className?: string;
   children: ReactNode;
@@ -15,11 +16,11 @@ type PageSectionProps = {
 
 const FRAMING_SHELL_CLASSES: Record<SectionFramingMode, string> = {
   "split-right":
-    "lg:ml-auto lg:w-[60%] max-w-3xl neural-section-shell rounded-2xl p-6 sm:p-8",
+    "lg:ml-auto lg:w-[63%] max-w-4xl neural-section-shell rounded-2xl p-5 sm:p-8",
   "split-left":
-    "lg:mr-auto lg:w-[60%] max-w-3xl neural-section-shell rounded-2xl p-6 sm:p-8",
+    "lg:mr-auto lg:w-[63%] max-w-4xl neural-section-shell rounded-2xl p-5 sm:p-8",
   "crown-wide":
-    "max-w-6xl mx-auto neural-section-shell rounded-2xl p-5 sm:p-8 md:p-10",
+    "max-w-5xl mx-auto neural-section-shell rounded-2xl p-5 sm:p-8",
   "terminal-dock":
     "max-w-5xl mx-auto neural-section-shell rounded-2xl p-6 sm:p-8",
 };
@@ -29,6 +30,7 @@ export function PageSection({
   title,
   accent,
   stratum,
+  regionId,
   framingMode = "crown-wide",
   className = "",
   children,
@@ -39,14 +41,21 @@ export function PageSection({
   return (
     <section
       id={id}
-      className={`scroll-mt-20 ${paddingTop} pointer-events-none ${className}`.trim()}
+      tabIndex={-1}
+      className={`scroll-mt-20 focus:outline-none ${paddingTop} pointer-events-none ${className}`.trim()}
     >
       <div className="container mx-auto px-4 sm:px-8">
         <div
           data-ui-surface
           className={`pointer-events-auto ${FRAMING_SHELL_CLASSES[framingMode]}`}
         >
-          <SectionHeading title={title} accent={accent} stratum={stratum} />
+          <SectionHeading
+            title={title}
+            accent={accent}
+            stratum={stratum}
+            regionId={regionId}
+            framingMode={framingMode}
+          />
           {children}
         </div>
       </div>

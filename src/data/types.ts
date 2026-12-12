@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
 import type { Accent } from "@/lib/accent";
 
@@ -69,11 +68,20 @@ export interface HeroStratumDomain {
   accent: Accent;
 }
 
+export interface HeroCtaSpec {
+  label: string;
+  targetRegionId: BrainRegionId;
+}
+
 export interface HeroContent {
   name: string;
   tagline: string;
+  thesis: string;
   defaultTelemetry: string;
   scrollPrompt: string;
+  primaryCta: HeroCtaSpec;
+  secondaryCta: HeroCtaSpec;
+  proofAnchors: readonly string[];
   domains: Record<BrainDomainId, HeroStratumDomain>;
 }
 
@@ -110,23 +118,22 @@ export type BrandTone =
   | "teal";
 
 export type TechGroup =
-  | "coding-languages"
-  | "coding-frameworks"
-  | "coding-cloud"
-  | "hardware"
-  | "media-autodesk"
-  | "media-adobe"
-  | "media-video"
-  | "media-music"
-  | "enterprise-microsoft"
-  | "enterprise-erp"
-  | "enterprise-general";
+  | "software-webgl"
+  | "silicon-hardware"
+  | "enterprise-data"
+  | "spatial-cad-audio";
+
+export type TechApplicationBadge =
+  | "ARCHITECTURE"
+  | "PRODUCTION"
+  | "SYNTHESIS / R&D"
+  | "CREATIVE STUDIO";
 
 export interface Technology {
   id: string;
   name: string;
   icon: IconType;
-  level: number;
+  applicationBadge: TechApplicationBadge;
   accent: Accent;
   group: TechGroup;
   brandTone?: BrandTone;
@@ -134,11 +141,20 @@ export interface Technology {
 
 export type CompetencyArea = "leadership" | "product" | "consulting" | "itops" | "research" | "media";
 
-export interface CoreCompetency {
-  id: string;
-  name: string;
-  level: number;
-  area: CompetencyArea;
+export interface CompetencyProofLink {
+  label: string;
+  targetRegionId: BrainRegionId;
+}
+
+export interface CompetencyPillar {
+  id: CompetencyArea;
+  code: string;
+  title: string;
+  accent: Accent;
+  summary: string;
+  capabilities: readonly string[];
+  architecturalEvidence: readonly string[];
+  proofLinks: readonly CompetencyProofLink[];
 }
 
 export interface EducationEntry {
@@ -183,8 +199,17 @@ export interface ContactContent {
   badge: string;
   heading: string;
   subtitle: string;
+  engagementTags: readonly string[];
+  returnLabel: string;
   copyrightName: string;
   colophon: string;
+}
+
+export interface ExperienceKpiItem {
+  id: string;
+  value: string;
+  label: string;
+  accent: Accent;
 }
 
 export interface WorkExperience {
@@ -192,6 +217,8 @@ export interface WorkExperience {
   company: string;
   role: string;
   dateRange?: string;
+  tier: "primary" | "foundation";
+  kpis?: readonly string[];
   summary: string;
   details: string[];
   logo?: string;
@@ -210,13 +237,32 @@ export interface OtherExperience {
   accent: Accent;
 }
 
+export type ProjectDomain = "enterprise-cloud" | "silicon-signals" | "web-spatial";
+
+export type ProjectBlueprintId =
+  | "hafele-cto"
+  | "deloitte-erp"
+  | "google-xls"
+  | "depauw-eeg"
+  | "brain-silicon"
+  | "qstodian-iot"
+  | "depauw-vendor"
+  | "ai-energy";
+
 export interface Project {
   id: string;
+  blueprintId: ProjectBlueprintId;
+  domain: ProjectDomain;
+  domainLabel: string;
+  code: string;
   title: string;
-  description: ReactNode;
-  image: string;
+  contextTag: string;
+  headlineMetric: string;
+  problemConstraints: string;
+  decisions: readonly string[];
+  outcome: string;
+  stack: readonly string[];
   linkHref?: string;
   linkText?: string;
   accent: Accent;
-  details?: string[];
 }

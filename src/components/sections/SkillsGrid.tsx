@@ -1,94 +1,68 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
+import { useMemo, useState } from "react";
 import { SkillChip } from "@/components/ui/SkillChip";
+import { skillsSectionLabels } from "@/data/profile";
+import { techGroupMeta, techGroupOrder, technologies } from "@/data/technologies";
+import type { Accent, TechGroup } from "@/data/types";
 import {
-  skillsSectionLabels,
-  techGroupMeta,
-  techGroupOrder,
-  technologies,
-  type TechGroup,
-} from "@/data";
-import { ACCENT_BG, ACCENT_BORDER, ACCENT_HOVER_BG, ACCENT_TEXT, type Accent } from "@/lib/accent";
+  ACCENT_BG_SOFT,
+  ACCENT_BORDER,
+  ACCENT_GLOW_TEXT,
+  ACCENT_TEXT,
+} from "@/lib/accent";
 
 export function SkillsGrid() {
-  // Empty array = "All" groups shown; otherwise multi-select filter of active groups.
+  // Empty array = "ALL" macro-domains shown; otherwise multi-select filter of active domains.
   const [activeGroups, setActiveGroups] = useState<TechGroup[]>([]);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Tracks horizontal scroll position to disable the prev/next buttons at each end.
-  const [atStart, setAtStart] = useState(true);
-  const [atEnd, setAtEnd] = useState(false);
-
-  const visibleTechs = useMemo(() => {
-    const filtered =
+  const visibleGroups = useMemo(() => {
+    const groups =
       activeGroups.length === 0
-        ? technologies
-        : technologies.filter((tech) => activeGroups.includes(tech.group));
-    return [...filtered].sort((a, b) => b.level - a.level);
+        ? techGroupOrder
+        : techGroupOrder.filter((group) => activeGroups.includes(group));
+
+    return groups.map((group) => ({
+      group,
+      meta: techGroupMeta[group],
+      items: technologies.filter((tech) => tech.group === group),
+    }));
   }, [activeGroups]);
-
-  const updateScrollState = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setAtStart(el.scrollLeft <= 4);
-    setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    updateScrollState();
-    const resizeObserver = new ResizeObserver(() => {
-      updateScrollState();
-    });
-    resizeObserver.observe(el);
-    return () => resizeObserver.disconnect();
-  }, [updateScrollState]);
 
   function resetFilter() {
     setActiveGroups([]);
-    scrollRef.current?.scrollTo({ left: 0 });
-    requestAnimationFrame(updateScrollState);
   }
 
   function toggleGroup(group: TechGroup) {
-    setActiveGroups((prev) =>
-      prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
-    );
-    scrollRef.current?.scrollTo({ left: 0 });
-    requestAnimationFrame(updateScrollState);
-  }
-
-  function scrollPage(direction: 1 | -1) {
-    const el = scrollRef.current;
-    if (!el) return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({
-      left: direction * el.clientWidth,
-      behavior: reducedMotion ? "auto" : "smooth",
+    setActiveGroups((prev) => {
+      const next = prev.includes(group)
+        ? prev.filter((g) => g !== group)
+        : [...prev, group];
+      return next.length === techGroupOrder.length ? [] : next;
     });
   }
 
   return (
-    <div>
-      {/* "All" pill + one toggle pill per technology group. */}
-      <fieldset className="flex flex-wrap gap-2 mb-6 border-0 p-0 m-0">
-        <legend className="sr-only">Filter skills by category</legend>
+    <div className="space-y-6">
+      {/* 4-Domain Filter Bar */}
+      <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0">
+        <legend className="sr-only">Filter technical stack by domain</legend>
         <FilterPill
           label={skillsSectionLabels.allFilter}
-          accent="quaternary"
+          count={technologies.length}
+          accent="primary"
           active={activeGroups.length === 0}
           onClick={resetFilter}
         />
         {techGroupOrder.map((group) => {
           const meta = techGroupMeta[group];
+          const count = technologies.filter((tech) => tech.group === group).length;
           return (
             <FilterPill
               key={group}
               label={meta.label}
-              accent="quaternary"
+              count={count}
+              accent={meta.accent}
               active={activeGroups.includes(group)}
               onClick={() => toggleGroup(group)}
             />
@@ -96,37 +70,43 @@ export function SkillsGrid() {
         })}
       </fieldset>
 
-      <div
-        ref={scrollRef}
-        onScroll={updateScrollState}
-        className="scroll-h overflow-x-auto pb-2"
-      >
-        <div className="grid grid-flow-col grid-rows-4 auto-cols-68 gap-4">
-          {visibleTechs.map((tech) => (
-            <SkillChip key={tech.id} {...tech} />
-          ))}
-        </div>
-      </div>
+      {/* Vertical Domain Matrix */}
+      <div className="space-y-6">
+        {visibleGroups.map(({ group, meta, items }) => (
+          <section
+            key={group}
+            aria-labelledby={`tech-domain-${group}`}
+            className="rounded-xl border border-border-subtle bg-surface-inset/25 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 border-b border-border-subtle pb-3">
+              <div>
+                <h3
+                  id={`tech-domain-${group}`}
+                  className={`text-xs sm:text-sm font-mono font-semibold tracking-[0.18em] uppercase ${ACCENT_TEXT[meta.accent]}`}
+                >
+                  {meta.label}
+                </h3>
+                <p className="text-xs sm:text-sm text-fg-muted mt-0.5">{meta.subtitle}</p>
+              </div>
+              <span className="text-xs font-mono tabular-telemetry text-fg-muted shrink-0">
+                {items.length} TOOLS
+              </span>
+            </div>
 
-      <div className="flex justify-end gap-2 mt-3">
-        <button
-          type="button"
-          onClick={() => scrollPage(-1)}
-          disabled={atStart}
-          aria-label="Scroll to previous skills"
-          className="w-10 h-10 rounded-full border border-border-subtle text-fg disabled:opacity-35 disabled:cursor-not-allowed hover:border-primary hover:text-primary-fg transition-colors flex items-center justify-center cursor-pointer"
-        >
-          <BiChevronLeft aria-hidden="true" className="text-xl" />
-        </button>
-        <button
-          type="button"
-          onClick={() => scrollPage(1)}
-          disabled={atEnd}
-          aria-label="Scroll to more skills"
-          className="w-10 h-10 rounded-full border border-border-subtle text-fg disabled:opacity-35 disabled:cursor-not-allowed hover:border-primary hover:text-primary-fg transition-colors flex items-center justify-center cursor-pointer"
-        >
-          <BiChevronRight aria-hidden="true" className="text-xl" />
-        </button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {items.map((tech) => (
+                <SkillChip
+                  key={tech.id}
+                  icon={tech.icon}
+                  name={tech.name}
+                  applicationBadge={tech.applicationBadge}
+                  accent={tech.accent}
+                  brandTone={tech.brandTone}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );
@@ -134,15 +114,15 @@ export function SkillsGrid() {
 
 function FilterPill({
   label,
+  count,
   active,
-  accent = "quaternary",
-  activeAccent = "quinary",
+  accent,
   onClick,
 }: {
   label: string;
+  count: number;
   active: boolean;
-  accent?: Accent;
-  activeAccent?: Accent;
+  accent: Accent;
   onClick: () => void;
 }) {
   return (
@@ -150,13 +130,14 @@ function FilterPill({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-9 px-3.5 py-1.5 rounded-full text-xs tracking-widest border font-mono transition-all duration-200 cursor-pointer ${
+      className={`inline-flex items-center gap-2 min-h-9 px-3.5 py-1.5 rounded-full text-xs tracking-wider border font-mono transition-all duration-200 cursor-pointer ${
         active
-          ? `${ACCENT_BG[activeAccent]} text-black font-semibold border-transparent shadow-xs`
-          : `bg-transparent ${ACCENT_TEXT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_HOVER_BG[activeAccent]} hover:text-black hover:border-transparent`
+          ? `${ACCENT_BG_SOFT[accent]} ${ACCENT_BORDER[accent]} ${ACCENT_TEXT[accent]} ${ACCENT_GLOW_TEXT[accent]} font-semibold`
+          : "bg-transparent border-border-subtle text-fg-muted hover:text-fg-strong hover:border-fg-muted/60"
       }`}
     >
-      {label}
+      <span>{label}</span>
+      <span className="tabular-telemetry opacity-80">{count}</span>
     </button>
   );
 }

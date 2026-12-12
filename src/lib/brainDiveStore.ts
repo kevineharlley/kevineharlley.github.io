@@ -2,7 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 import { BRAIN_REGION_BY_ID, BRAIN_REGIONS } from "@/data/profile";
-import type { BrainDomainId, BrainRegionId, HardwareComponentCallout } from "@/data/types";
+import type {
+  BrainDomainId,
+  BrainRegionId,
+  HardwareComponentCallout,
+  NeuralPartRole,
+} from "@/data/types";
+import { getReducedMotionSnapshot, wakeFrameGovernor } from "./themeMotionStore";
 
 export interface TransientDiveState {
   continuousStop: number;
@@ -26,12 +32,19 @@ export interface PulseBurstPayload {
   count: number;
 }
 
+export interface InspectedSchematicPart {
+  regionId: BrainRegionId;
+  partRole: NeuralPartRole;
+  source: "2d" | "3d";
+}
+
 export interface BrainDiveUiSnapshot {
   stageMode: "hero" | "transit" | "section";
   activeRegionId: BrainRegionId | null;
   previewRegionId: BrainRegionId | null;
   hoveredDorsalDomain: BrainDomainId | null;
   hoveredHardware: HoveredHardwarePayload | null;
+  inspectedPart: InspectedSchematicPart | null;
   pulseBurst: PulseBurstPayload | null;
 }
 
@@ -66,6 +79,7 @@ const SERVER_UI_SNAPSHOT: BrainDiveUiSnapshot = {
   previewRegionId: null,
   hoveredDorsalDomain: null,
   hoveredHardware: null,
+  inspectedPart: null,
   pulseBurst: null,
 };
 
@@ -110,6 +124,8 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
         : uiSnapshot.hoveredDorsalDomain,
     hoveredHardware:
       partial.hoveredHardware !== undefined ? partial.hoveredHardware : uiSnapshot.hoveredHardware,
+    inspectedPart:
+      partial.inspectedPart !== undefined ? partial.inspectedPart : uiSnapshot.inspectedPart,
     pulseBurst: partial.pulseBurst !== undefined ? partial.pulseBurst : uiSnapshot.pulseBurst,
   };
 
@@ -121,6 +137,14 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
       next.hoveredHardware.callout.id === uiSnapshot.hoveredHardware.callout.id &&
       Math.abs(next.hoveredHardware.clientX - uiSnapshot.hoveredHardware.clientX) < 3 &&
       Math.abs(next.hoveredHardware.clientY - uiSnapshot.hoveredHardware.clientY) < 3);
+
+  const inspectedSame =
+    next.inspectedPart === uiSnapshot.inspectedPart ||
+    (next.inspectedPart !== null &&
+      uiSnapshot.inspectedPart !== null &&
+      next.inspectedPart.regionId === uiSnapshot.inspectedPart.regionId &&
+      next.inspectedPart.partRole === uiSnapshot.inspectedPart.partRole &&
+      next.inspectedPart.source === uiSnapshot.inspectedPart.source);
 
   const burstSame =
     next.pulseBurst === uiSnapshot.pulseBurst ||
@@ -134,6 +158,7 @@ function commitUiSnapshot(partial: Partial<BrainDiveUiSnapshot>): void {
     next.previewRegionId === uiSnapshot.previewRegionId &&
     next.hoveredDorsalDomain === uiSnapshot.hoveredDorsalDomain &&
     hoverSame &&
+    inspectedSame &&
     burstSame
   ) {
     return;
@@ -168,7 +193,7 @@ function calibrateWaypoints(): void {
 
     const fallbackTop = heroBottom + i * vh * 1.1;
     const transitTop = transitRect ? transitRect.top + scrollY : fallbackTop;
-    const transitBottom = transitRect ? transitRect.bottom + scrollY : transitTop + vh * 0.52;
+    const transitBottom = transitRect ? transitRect.bottom + scrollY : transitTop + vh * 0.24;
     const sectionTop = sectionRect ? sectionRect.top + scrollY : transitBottom;
     const sectionBottom = sectionRect ? sectionRect.bottom + scrollY : sectionTop + vh * 0.7;
 
@@ -295,7 +320,16 @@ function evaluateScroll(velocity: number): void {
     if (typeof document !== "undefined") {
       document.body.style.cursor = "";
     }
-    commitUiSnapshot({ stageMode, activeRegionId, hoveredHardware: null });
+    if (uiSnapshot.inspectedPart?.source === "3d") {
+      commitUiSnapshot({
+        stageMode,
+        activeRegionId,
+        hoveredHardware: null,
+        inspectedPart: null,
+      });
+    } else {
+      commitUiSnapshot({ stageMode, activeRegionId, hoveredHardware: null });
+    }
   } else {
     commitUiSnapshot({ stageMode, activeRegionId });
   }
@@ -413,13 +447,38 @@ export function setHoveredDorsalDomain(hoveredDorsalDomain: BrainDomainId | null
 export function setHoveredHardwareCallout(
   hoveredHardware: HoveredHardwarePayload | null
 ): void {
-  if (hoveredHardware !== null && typeof window !== "undefined") {
-    lastHoverScrollY = window.scrollY;
+  if (hoveredHardware !== null) {
+    if (typeof window !== "undefined") {
+      lastHoverScrollY = window.scrollY;
+    }
+    wakeFrameGovernor();
+    commitUiSnapshot({
+      hoveredHardware,
+      inspectedPart: {
+        regionId: hoveredHardware.regionId,
+        partRole: hoveredHardware.callout.partRole,
+        source: "3d",
+      },
+    });
+    return;
   }
-  commitUiSnapshot({ hoveredHardware });
+
+  if (uiSnapshot.inspectedPart?.source === "3d") {
+    commitUiSnapshot({ hoveredHardware: null, inspectedPart: null });
+  } else {
+    commitUiSnapshot({ hoveredHardware: null });
+  }
+}
+
+export function setInspectedSchematicPart(
+  inspectedPart: InspectedSchematicPart | null
+): void {
+  wakeFrameGovernor();
+  commitUiSnapshot({ inspectedPart });
 }
 
 export function triggerHardwarePulseBurst(regionId: BrainRegionId): void {
+  wakeFrameGovernor();
   const prevCount = uiSnapshot.pulseBurst?.count ?? 0;
   commitUiSnapshot({
     pulseBurst: {
@@ -431,12 +490,99 @@ export function triggerHardwarePulseBurst(regionId: BrainRegionId): void {
 }
 
 let activeNavRafId = 0;
+let activeCleanupInterrupts: (() => void) | null = null;
+
+const INTERRUPT_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "PageDown",
+  "PageUp",
+  "Home",
+  "End",
+  " ",
+]);
 
 function cancelActiveScrollAnimation(): void {
   if (activeNavRafId) {
     cancelAnimationFrame(activeNavRafId);
     activeNavRafId = 0;
   }
+  if (activeCleanupInterrupts) {
+    const cleanup = activeCleanupInterrupts;
+    activeCleanupInterrupts = null;
+    cleanup();
+  }
+}
+
+function runScrollNavigation(
+  getTargetTop: () => number | null,
+  onArrive?: () => void
+): void {
+  if (typeof window === "undefined") return;
+
+  const initialTargetTop = getTargetTop();
+  if (initialTargetTop === null) return;
+
+  cancelActiveScrollAnimation();
+  wakeFrameGovernor();
+
+  const reduced = getReducedMotionSnapshot();
+  const startY = window.scrollY;
+  if (reduced || Math.abs(initialTargetTop - startY) < 4) {
+    window.scrollTo({ top: initialTargetTop, behavior: "instant" });
+    onArrive?.();
+    return;
+  }
+
+  const durationMs = 650;
+  const startTime = performance.now();
+
+  const onUserInterrupt = () => {
+    cancelActiveScrollAnimation();
+  };
+
+  const onKeyDownInterrupt = (e: KeyboardEvent) => {
+    if (INTERRUPT_KEYS.has(e.key)) {
+      cancelActiveScrollAnimation();
+    }
+  };
+
+  const cleanupInterrupts = () => {
+    window.removeEventListener("wheel", onUserInterrupt);
+    window.removeEventListener("touchstart", onUserInterrupt);
+    window.removeEventListener("pointerdown", onUserInterrupt);
+    window.removeEventListener("keydown", onKeyDownInterrupt);
+  };
+
+  activeCleanupInterrupts = cleanupInterrupts;
+
+  window.addEventListener("wheel", onUserInterrupt, { passive: true });
+  window.addEventListener("touchstart", onUserInterrupt, { passive: true });
+  window.addEventListener("pointerdown", onUserInterrupt, { passive: true });
+  window.addEventListener("keydown", onKeyDownInterrupt, { passive: true });
+
+  const step = (now: number) => {
+    const elapsed = now - startTime;
+    const t = clamp(elapsed / durationMs, 0, 1);
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const liveTargetTop = getTargetTop() ?? initialTargetTop;
+    const nextY = startY + (liveTargetTop - startY) * eased;
+
+    window.scrollTo({ top: nextY, behavior: "instant" });
+
+    if (t < 1) {
+      activeNavRafId = requestAnimationFrame(step);
+    } else {
+      activeNavRafId = 0;
+      if (activeCleanupInterrupts === cleanupInterrupts) {
+        activeCleanupInterrupts = null;
+      }
+      cleanupInterrupts();
+      onArrive?.();
+    }
+  };
+
+  activeNavRafId = requestAnimationFrame(step);
 }
 
 export function navigateToBrainRegion(
@@ -457,45 +603,31 @@ export function navigateToBrainRegion(
     return Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
   };
 
-  const initialTargetTop = getTargetTop();
-  if (initialTargetTop === null) return;
-
-  cancelActiveScrollAnimation();
-
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const startY = window.scrollY;
-  if (reduced || Math.abs(initialTargetTop - startY) < 4) {
-    window.scrollTo({ top: initialTargetTop, behavior: "instant" });
-    return;
-  }
-
-  const durationMs = 650;
-  const startTime = performance.now();
-
-  const onUserInterrupt = () => {
-    cancelActiveScrollAnimation();
-  };
-
-  window.addEventListener("wheel", onUserInterrupt, { passive: true, once: true });
-  window.addEventListener("touchstart", onUserInterrupt, { passive: true, once: true });
-
-  const step = (now: number) => {
-    const elapsed = now - startTime;
-    const t = clamp(elapsed / durationMs, 0, 1);
-    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    const liveTargetTop = getTargetTop() ?? initialTargetTop;
-    const nextY = startY + (liveTargetTop - startY) * eased;
-
-    window.scrollTo({ top: nextY, behavior: "instant" });
-
-    if (t < 1) {
-      activeNavRafId = requestAnimationFrame(step);
-    } else {
-      activeNavRafId = 0;
-      window.removeEventListener("wheel", onUserInterrupt);
-      window.removeEventListener("touchstart", onUserInterrupt);
+  runScrollNavigation(getTargetTop, () => {
+    if (target === "section") {
+      const targetHash = `#${region.sectionId}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, "", targetHash);
+      }
+      document.getElementById(region.sectionId)?.focus({ preventScroll: true });
     }
-  };
+  });
+}
 
-  activeNavRafId = requestAnimationFrame(step);
+export function navigateToDorsalCortex(): void {
+  if (typeof window === "undefined") return;
+
+  runScrollNavigation(
+    () => 0,
+    () => {
+      if (window.location.hash) {
+        window.history.pushState(
+          null,
+          "",
+          window.location.pathname + window.location.search
+        );
+      }
+      document.getElementById("main-content")?.focus({ preventScroll: true });
+    }
+  );
 }

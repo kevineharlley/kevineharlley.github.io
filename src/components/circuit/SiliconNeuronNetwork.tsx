@@ -7,7 +7,7 @@
 
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { damp } from "maath/easing";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -38,8 +38,15 @@ import {
   setHoveredHardwareCallout,
   subscribeTransientDive,
   triggerHardwarePulseBurst,
+  useBrainDiveUi,
+  type InspectedSchematicPart,
+  type PulseBurstPayload,
 } from "@/lib/brainDiveStore";
-import { createPlaceholderTexture, readThemePaletteFromCSS } from "./brainShaders";
+import {
+  getThemePaletteSnapshot,
+  subscribeThemePalette,
+} from "@/lib/themeMotionStore";
+import { createPlaceholderTexture } from "./brainShaders";
 import type { BuiltStopNeuronData } from "./neurons/neuronParts";
 import { buildBrainAxonNetwork } from "./neurons/splinePath";
 import {
@@ -52,7 +59,7 @@ import {
   createSiliconSomaShaderParams,
   createSynapticHaloPointShaderParams,
 } from "./neuronShaders";
-import type { ResolvedThemePalette } from "./types";
+import { REGION_INDEX_MAP, type ResolvedThemePalette } from "./types";
 
 interface SiliconNeuronNetworkProps {
   reducedMotion: boolean;
@@ -79,43 +86,6 @@ const STOP_LOADERS: ReadonlyArray<() => Promise<{ buildStopNeuron: () => BuiltSt
   () => import("./neurons/stop07Leadership"),
   () => import("./neurons/stop08Contact"),
 ];
-
-const texturePairCache = new Map<
-  NeuronTextureFamily,
-  Promise<{ maskTex: Texture; normalTex: Texture }>
->();
-
-function loadTexturePairOnce(
-  family: NeuronTextureFamily,
-  maxAniso: number
-): Promise<{ maskTex: Texture; normalTex: Texture }> {
-  const existing = texturePairCache.get(family);
-  if (existing) return existing;
-
-  const loader = new TextureLoader();
-  const loadLinear = (url: string): Promise<Texture> =>
-    new Promise((resolve) => {
-      loader.load(
-        url,
-        (tex) => {
-          tex.colorSpace = LinearSRGBColorSpace;
-          tex.anisotropy = maxAniso;
-          tex.needsUpdate = true;
-          resolve(tex);
-        },
-        undefined,
-        () => resolve(createPlaceholderTexture(128, 128, 255, 255))
-      );
-    });
-
-  const promise = Promise.all([
-    loadLinear(`/brain/neurons/${family}-mask.webp`),
-    loadLinear(`/brain/neurons/${family}-normal.webp`),
-  ]).then(([maskTex, normalTex]) => ({ maskTex, normalTex }));
-
-  texturePairCache.set(family, promise);
-  return promise;
-}
 
 function resolveRegionHex(
   accent: "primary" | "secondary" | "tertiary" | "quaternary" | "quinary",
@@ -146,6 +116,8 @@ interface StopNeuronAssemblyProps {
   isMobile: boolean;
   previewRegionRef: React.RefObject<BrainRegionId | null>;
   revealRef: React.RefObject<number>;
+  inspectedPart: InspectedSchematicPart | null;
+  pulseBurst: PulseBurstPayload | null;
   onBurstFired: (regionIdx: number) => void;
 }
 
@@ -157,6 +129,8 @@ function StopNeuronAssembly({
   isMobile,
   previewRegionRef,
   revealRef,
+  inspectedPart,
+  pulseBurst,
   onBurstFired,
 }: StopNeuronAssemblyProps) {
   const { invalidate } = useThree();
@@ -172,18 +146,21 @@ function StopNeuronAssembly({
   const haloMatRef = useRef<ShaderMaterial>(null);
 
   const hoveredRoleRef = useRef<NeuralPartRole | null>(null);
+  const inspectedPartRef = useRef<InspectedSchematicPart | null>(inspectedPart);
+  const lastHandledBurstCountRef = useRef<number | null>(null);
   const animRef = useRef({
     nodeReveal: 0,
     somaHover: 0,
     memoryHover: 0,
     dendriteHover: 0,
+    axonHover: 0,
     burst: 0,
   });
 
   const regionMeta = BRAIN_REGIONS[bundle.regionIdx];
 
   const shaderBundle = useMemo(() => {
-    const p = readThemePaletteFromCSS();
+    const p = getThemePaletteSnapshot();
     const accentHex = resolveRegionHex(regionMeta.accent, p);
     const secondaryHex =
       regionMeta.accent === "quaternary" ? p.quinary : p.quaternary;
@@ -250,7 +227,7 @@ function StopNeuronAssembly({
   // Live CSS Theme Uniform Sync
   useEffect(() => {
     const syncTheme = () => {
-      const p = readThemePaletteFromCSS();
+      const p = getThemePaletteSnapshot();
       const isLightVal = p.isLight ? 1 : 0;
       const accentHex = resolveRegionHex(regionMeta.accent, p);
       const secHex = regionMeta.accent === "quaternary" ? p.quinary : p.quaternary;
@@ -297,13 +274,32 @@ function StopNeuronAssembly({
     };
 
     syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class", "style"],
-    });
-    return () => observer.disconnect();
+    return subscribeThemePalette(syncTheme);
   }, [invalidate, regionMeta.accent]);
+
+  // Sync external 2D/3D inspection & trigger 2D-initiated GLSL burst shockwaves
+  useEffect(() => {
+    inspectedPartRef.current = inspectedPart;
+    invalidate();
+  }, [inspectedPart, invalidate]);
+
+  useEffect(() => {
+    if (!pulseBurst) return;
+    if (lastHandledBurstCountRef.current === null) {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const isFreshMountBurst =
+        pulseBurst.regionId === bundle.regionId && now - pulseBurst.firedAt < 900;
+      lastHandledBurstCountRef.current = isFreshMountBurst
+        ? pulseBurst.count - 1
+        : pulseBurst.count;
+    }
+    if (pulseBurst.count <= lastHandledBurstCountRef.current) return;
+    lastHandledBurstCountRef.current = pulseBurst.count;
+    if (pulseBurst.regionId !== bundle.regionId) return;
+    animRef.current.burst = 1.0;
+    onBurstFired(bundle.regionIdx);
+    invalidate();
+  }, [bundle.regionId, bundle.regionIdx, invalidate, onBurstFired, pulseBurst]);
 
   // Per-frame proximity culling + smooth node reveal + uniform ticks
   useFrame((state, rawDelta) => {
@@ -322,21 +318,28 @@ function StopNeuronAssembly({
       hoveredRoleRef.current = null;
     }
 
+    const inspected = inspectedPartRef.current;
+    const activeRole: NeuralPartRole | null =
+      hoveredRoleRef.current ??
+      (inspected?.regionId === bundle.regionId ? inspected.partRole : null);
+
     const anim = animRef.current;
     const targetNodeReveal = inWindow ? 1 : 0;
 
     if (reducedMotion) {
       anim.nodeReveal = targetNodeReveal;
-      anim.somaHover = hoveredRoleRef.current === "soma" ? 1 : 0;
-      anim.memoryHover = hoveredRoleRef.current === "memory" ? 1 : 0;
-      anim.dendriteHover = hoveredRoleRef.current === "dendrite" ? 1 : 0;
+      anim.somaHover = activeRole === "soma" ? 1 : 0;
+      anim.memoryHover = activeRole === "memory" ? 1 : 0;
+      anim.dendriteHover = activeRole === "dendrite" ? 1 : 0;
+      anim.axonHover = activeRole === "axon" ? 1 : 0;
       anim.burst = 0;
     } else {
       damp(anim, "nodeReveal", targetNodeReveal, 0.16, delta);
       const rate = Math.min(1, delta * 10);
-      anim.somaHover += ((hoveredRoleRef.current === "soma" ? 1 : 0) - anim.somaHover) * rate;
-      anim.memoryHover += ((hoveredRoleRef.current === "memory" ? 1 : 0) - anim.memoryHover) * rate;
-      anim.dendriteHover += ((hoveredRoleRef.current === "dendrite" ? 1 : 0) - anim.dendriteHover) * rate;
+      anim.somaHover += ((activeRole === "soma" ? 1 : 0) - anim.somaHover) * rate;
+      anim.memoryHover += ((activeRole === "memory" ? 1 : 0) - anim.memoryHover) * rate;
+      anim.dendriteHover += ((activeRole === "dendrite" ? 1 : 0) - anim.dendriteHover) * rate;
+      anim.axonHover += ((activeRole === "axon" ? 1 : 0) - anim.axonHover) * rate;
       anim.burst = Math.max(0, anim.burst - delta * 0.85);
     }
 
@@ -355,7 +358,7 @@ function StopNeuronAssembly({
       u.uTime.value = elapsed;
       u.uHover.value = anim.somaHover;
       u.uBurst.value = anim.burst;
-      u.uFocus.value = isFocused;
+      u.uFocus.value = isFocused + anim.axonHover * 1.2;
       u.uReveal.value = globalReveal;
       u.uNodeReveal.value = anim.nodeReveal;
     }
@@ -386,8 +389,8 @@ function StopNeuronAssembly({
     if (haloMatRef.current) {
       const u = haloMatRef.current.uniforms;
       u.uTime.value = elapsed;
-      u.uPixelRatio.value = state.viewport.dpr;
-      u.uReveal.value = globalReveal;
+      u.uPixelRatio.value = state.viewport.dpr * (1 + anim.axonHover * 0.65);
+      u.uReveal.value = globalReveal * (1 + anim.axonHover * 0.55);
       u.uNodeReveal.value = anim.nodeReveal;
     }
   });
@@ -433,6 +436,7 @@ function StopNeuronAssembly({
     e.stopPropagation();
     animRef.current.burst = 1.0;
     onBurstFired(bundle.regionIdx);
+    lastHandledBurstCountRef.current = (pulseBurst?.count ?? 0) + 1;
     triggerHardwarePulseBurst(bundle.regionId);
     invalidate();
   };
@@ -527,20 +531,29 @@ export function SiliconNeuronNetwork({
   const packetInstRef = useRef<InstancedMesh>(null);
   const beaconInstRef = useRef<InstancedMesh>(null);
 
+  const { inspectedPart, pulseBurst } = useBrainDiveUi();
+
   const previewRegionRef = useRef<BrainRegionId | null>(previewRegionId);
+  const inspectedPartRef = useRef<InspectedSchematicPart | null>(inspectedPart);
   const unmountedRef = useRef(false);
   const evaluateHorizonRef = useRef<((continuousStop: number) => void) | null>(null);
+  const triggerStopLoadRef = useRef<((idx: number) => void) | null>(null);
   const revealRef = useRef(0);
   const animStateRef = useRef({
     lastBurstRegionIdx: -1,
     globalBurstBoost: 0,
     reveal: 0,
+    axonInspectBoost: 0,
   });
 
   const [loadedBundles, setLoadedBundles] = useState<(LoadedStopBundle | null)[]>(
     () => Array(BRAIN_REGIONS.length).fill(null)
   );
   const requestedStopSetRef = useRef<Set<number>>(new Set());
+  const texturePairCacheRef = useRef<
+    Map<NeuronTextureFamily, Promise<{ maskTex: Texture; normalTex: Texture }>>
+  >(new Map());
+  const loadedTexturesRef = useRef<Set<Texture>>(new Set());
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -555,8 +568,22 @@ export function SiliconNeuronNetwork({
     invalidate();
   }, [invalidate, previewRegionId]);
 
+  useEffect(() => {
+    inspectedPartRef.current = inspectedPart;
+    if (inspectedPart) {
+      triggerStopLoadRef.current?.(REGION_INDEX_MAP[inspectedPart.regionId]);
+    }
+    invalidate();
+  }, [inspectedPart, invalidate]);
+
+  useEffect(() => {
+    if (!pulseBurst) return;
+    triggerStopLoadRef.current?.(REGION_INDEX_MAP[pulseBurst.regionId]);
+    invalidate();
+  }, [invalidate, pulseBurst]);
+
   const networkSpecs = useMemo(() => {
-    const initialPalette = readThemePaletteFromCSS();
+    const initialPalette = getThemePaletteSnapshot();
     const axonNetwork = buildBrainAxonNetwork(isMobile);
 
     const primaryAxonShader = createAxonCoreShaderParams(initialPalette);
@@ -608,20 +635,67 @@ export function SiliconNeuronNetwork({
   useEffect(() => {
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    const textureCache = texturePairCacheRef.current;
+    const loadedTextures = loadedTexturesRef.current;
+    const requestedStops = requestedStopSetRef.current;
+
+    const loadTexturePairOnce = (
+      family: NeuronTextureFamily
+    ): Promise<{ maskTex: Texture; normalTex: Texture }> => {
+      const existing = textureCache.get(family);
+      if (existing) return existing;
+
+      const loader = new TextureLoader();
+      const loadLinear = (url: string): Promise<Texture> =>
+        new Promise((resolve) => {
+          loader.load(
+            url,
+            (tex) => {
+              tex.colorSpace = LinearSRGBColorSpace;
+              tex.anisotropy = maxAniso;
+              tex.needsUpdate = true;
+              if (unmountedRef.current) {
+                tex.dispose();
+              } else {
+                loadedTextures.add(tex);
+              }
+              resolve(tex);
+            },
+            undefined,
+            () => {
+              const placeholder = createPlaceholderTexture(128, 128, 255, 255);
+              if (unmountedRef.current) {
+                placeholder.dispose();
+              } else {
+                loadedTextures.add(placeholder);
+              }
+              resolve(placeholder);
+            }
+          );
+        });
+
+      const promise = Promise.all([
+        loadLinear(`/brain/neurons/${family}-mask.webp`),
+        loadLinear(`/brain/neurons/${family}-normal.webp`),
+      ]).then(([maskTex, normalTex]) => ({ maskTex, normalTex }));
+
+      textureCache.set(family, promise);
+      return promise;
+    };
 
     const triggerStopLoad = (idx: number) => {
       if (idx < 0 || idx >= BRAIN_REGIONS.length) return;
-      if (requestedStopSetRef.current.has(idx)) return;
-      requestedStopSetRef.current.add(idx);
+      if (requestedStops.has(idx)) return;
+      requestedStops.add(idx);
 
       const regionMeta = BRAIN_REGIONS[idx];
       Promise.all([
         STOP_LOADERS[idx](),
-        loadTexturePairOnce(regionMeta.textureFamily, maxAniso),
+        loadTexturePairOnce(regionMeta.textureFamily),
       ])
         .then(([mod, texPair]) => {
           if (unmountedRef.current) {
-            requestedStopSetRef.current.delete(idx);
+            requestedStops.delete(idx);
             return;
           }
           const built = mod.buildStopNeuron();
@@ -642,7 +716,7 @@ export function SiliconNeuronNetwork({
           invalidate();
         })
         .catch(() => {
-          requestedStopSetRef.current.delete(idx);
+          requestedStops.delete(idx);
         });
     };
 
@@ -673,16 +747,27 @@ export function SiliconNeuronNetwork({
       }, 180);
     };
 
+    triggerStopLoadRef.current = triggerStopLoad;
     evaluateHorizonRef.current = evaluateHorizon;
     evaluateHorizon(getTransientDiveState().continuousStop);
+    if (inspectedPartRef.current) {
+      triggerStopLoad(REGION_INDEX_MAP[inspectedPartRef.current.regionId]);
+    }
     const unsub = subscribeTransientDive((dive) => {
       evaluateHorizon(dive.continuousStop);
     });
 
     return () => {
+      triggerStopLoadRef.current = null;
       evaluateHorizonRef.current = null;
       if (idleTimer) clearTimeout(idleTimer);
       unsub();
+      for (const tex of loadedTextures) {
+        tex.dispose();
+      }
+      loadedTextures.clear();
+      textureCache.clear();
+      requestedStops.clear();
     };
   }, [gl, invalidate]);
 
@@ -741,7 +826,7 @@ export function SiliconNeuronNetwork({
 
   useEffect(() => {
     const syncPalette = () => {
-      const p = readThemePaletteFromCSS();
+      const p = getThemePaletteSnapshot();
       const isLightVal = p.isLight ? 1 : 0;
 
       const primaryAxon = primaryAxonMatRef.current;
@@ -795,17 +880,7 @@ export function SiliconNeuronNetwork({
     };
 
     syncPalette();
-    const raf = requestAnimationFrame(syncPalette);
-    const observer = new MutationObserver(syncPalette);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class", "style"],
-    });
-
-    return () => {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-    };
+    return subscribeThemePalette(syncPalette);
   }, [invalidate]);
 
   useFrame((state, rawDelta) => {
@@ -818,13 +893,17 @@ export function SiliconNeuronNetwork({
       0,
       Math.min(1, (dive.continuousStop - 0.14) / 0.3)
     );
+    const targetAxonInspect =
+      inspectedPartRef.current?.partRole === "axon" ? 1 : 0;
 
     if (reducedMotion) {
       anim.globalBurstBoost = 0;
       anim.reveal = targetReveal;
+      anim.axonInspectBoost = targetAxonInspect;
     } else {
       damp(anim, "globalBurstBoost", 0, 0.42, delta);
       damp(anim, "reveal", targetReveal, 0.14, delta);
+      damp(anim, "axonInspectBoost", targetAxonInspect, 0.16, delta);
     }
 
     const reveal = anim.reveal;
@@ -837,8 +916,10 @@ export function SiliconNeuronNetwork({
 
     if (primaryAxonMatRef.current) {
       primaryAxonMatRef.current.uniforms.uTime.value = elapsed;
-      primaryAxonMatRef.current.uniforms.uVelocity.value = dive.scrollVelocity;
-      primaryAxonMatRef.current.uniforms.uReveal.value = reveal;
+      primaryAxonMatRef.current.uniforms.uVelocity.value =
+        dive.scrollVelocity + anim.axonInspectBoost * 1.6;
+      primaryAxonMatRef.current.uniforms.uReveal.value =
+        reveal * (1 + anim.axonInspectBoost * 0.45);
     }
     for (let i = 0; i < networkSpecs.axonNetwork.collateralAxons.length; i++) {
       const colMat = collateralMatRefs.current[i];
@@ -888,10 +969,10 @@ export function SiliconNeuronNetwork({
     }
   });
 
-  const handleBurstFired = (regionIdx: number) => {
+  const handleBurstFired = useCallback((regionIdx: number) => {
     animStateRef.current.lastBurstRegionIdx = regionIdx;
     animStateRef.current.globalBurstBoost = 1.0;
-  };
+  }, []);
 
   return (
     <group
@@ -929,6 +1010,8 @@ export function SiliconNeuronNetwork({
             isMobile={isMobile}
             previewRegionRef={previewRegionRef}
             revealRef={revealRef}
+            inspectedPart={inspectedPart}
+            pulseBurst={pulseBurst}
             onBurstFired={handleBurstFired}
           />
         ) : null

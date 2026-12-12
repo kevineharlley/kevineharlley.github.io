@@ -51,11 +51,11 @@ const PROJECTS_OUT_DIR = path.join(ROOT_DIR, "public", "images", "projects");
 const MAP_SIZE = 1024;
 
 const CRYSTAL_HEX: Record<BrainContourAccent, string> = {
-  primary: "#f8ab1c",
-  secondary: "#8c2cfb",
-  tertiary: "#17c94b",
-  quaternary: "#2be8c9",
-  quinary: "#ff005d",
+  primary: "#eab308",
+  secondary: "#9333ea",
+  tertiary: "#16a34a",
+  quaternary: "#7c90a6",
+  quinary: "#c29546",
 };
 
 async function fileExists(p: string): Promise<boolean> {
@@ -484,10 +484,10 @@ async function buildMultiScaleSobelNormalBuffer(
 // ── Split-Hemisphere Gossamer Gyri Filament Canopy (`cloud-canopy.webp`) ───
 
 function spectralNodeHex(coreProx: number): string {
-  if (coreProx > 0.72) return "#ff639c"; // White-hot / fiery coral-gold core
-  if (coreProx > 0.52) return "#ffb830";
-  if (coreProx > 0.28) return "#a855f7"; // Mid-elevation electric violet
-  return "#2be8c9"; // Outer/upper icy cyan
+  if (coreProx > 0.72) return "#fbbf24"; // Warm gold core
+  if (coreProx > 0.52) return "#9333ea"; // Purple mid-core
+  if (coreProx > 0.28) return "#4ade80"; // Subtle green gyri accent
+  return "#7c90a6"; // Desaturated ice-slate outer ridges
 }
 
 function buildSplitCloudCanopySvg(size = MAP_SIZE): string {
@@ -524,7 +524,7 @@ function buildSplitCloudCanopySvg(size = MAP_SIZE): string {
   </defs>
   <!-- Zero pastel wash over the midline fissure — high-contrast split-hemisphere gossamer filaments only! -->
   <g clip-path="url(#split-hemisphere-canopy)">
-    ${splitHulls.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#2be8c9" stroke-width="1.8" stroke-opacity="0.45" />`).join("\n    ")}
+    ${splitHulls.map((c) => `<path d="${contourToSvgPath(c.contour, size)}" fill="none" stroke="#7c90a6" stroke-width="1.8" stroke-opacity="0.45" />`).join("\n    ")}
     ${filaments.join("\n    ")}
     ${pinpointNodes.join("\n    ")}
   </g>
@@ -582,12 +582,12 @@ function buildDorsalCyberBrainHeroSvg(
   const gridStep = Math.round(width / 20);
   for (let gx = gridStep; gx < width; gx += gridStep) {
     gridLines.push(
-      `<line x1="${gx}" y1="0" x2="${gx}" y2="${height}" stroke="#2be8c9" stroke-width="0.6" stroke-opacity="0.08" />`
+      `<line x1="${gx}" y1="0" x2="${gx}" y2="${height}" stroke="#7c90a6" stroke-width="0.6" stroke-opacity="0.08" />`
     );
   }
   for (let gy = gridStep; gy < height; gy += gridStep) {
     gridLines.push(
-      `<line x1="0" y1="${gy}" x2="${width}" y2="${gy}" stroke="#2be8c9" stroke-width="0.6" stroke-opacity="0.08" />`
+      `<line x1="0" y1="${gy}" x2="${width}" y2="${gy}" stroke="#7c90a6" stroke-width="0.6" stroke-opacity="0.08" />`
     );
   }
 
@@ -644,8 +644,8 @@ function buildDorsalCyberBrainHeroSvg(
     const r3 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, 1.0);
     const r4 = project3D(sign * MEDIAL_RAIL_X, yDieTop + 0.02, 3.35);
     twinRailSvg.push(
-      `<line x1="${r1[0].toFixed(1)}" y1="${r1[1].toFixed(1)}" x2="${r2[0].toFixed(1)}" y2="${r2[1].toFixed(1)}" stroke="#2be8c9" stroke-width="1.6" stroke-opacity="0.78" />`,
-      `<line x1="${r3[0].toFixed(1)}" y1="${r3[1].toFixed(1)}" x2="${r4[0].toFixed(1)}" y2="${r4[1].toFixed(1)}" stroke="#2be8c9" stroke-width="1.6" stroke-opacity="0.78" />`
+      `<line x1="${r1[0].toFixed(1)}" y1="${r1[1].toFixed(1)}" x2="${r2[0].toFixed(1)}" y2="${r2[1].toFixed(1)}" stroke="#eab308" stroke-width="1.6" stroke-opacity="0.72" />`,
+      `<line x1="${r3[0].toFixed(1)}" y1="${r3[1].toFixed(1)}" x2="${r4[0].toFixed(1)}" y2="${r4[1].toFixed(1)}" stroke="#eab308" stroke-width="1.6" stroke-opacity="0.72" />`
     );
   }
 
@@ -665,7 +665,7 @@ function buildDorsalCyberBrainHeroSvg(
   const splitInterRims = INTERPOSER_CONTOURS.filter((c) => c.tier === "A")
     .map(
       (c) =>
-        `<path d="${projectContourAtY(c.contour, yInterA)}" fill="url(#splitGlass)" stroke="#2be8c9" stroke-width="1.15" stroke-opacity="0.52" />`
+        `<path d="${projectContourAtY(c.contour, yInterA)}" fill="url(#splitGlass)" stroke="#7c90a6" stroke-width="1.15" stroke-opacity="0.48" />`
     )
     .join("\n    ");
 
@@ -698,37 +698,37 @@ function buildDorsalCyberBrainHeroSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs>
     <radialGradient id="voidBackdrop" cx="50%" cy="50%" r="55%">
-      <stop offset="0%" stop-color="#111633" />
-      <stop offset="52%" stop-color="#080917" />
-      <stop offset="100%" stop-color="#06060f" />
+      <stop offset="0%" stop-color="#141a23" />
+      <stop offset="52%" stop-color="#0d1117" />
+      <stop offset="100%" stop-color="#090c10" />
     </radialGradient>
     <radialGradient id="coreBurst" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
-      <stop offset="22%" stop-color="#2be8c9" stop-opacity="0.65" />
-      <stop offset="55%" stop-color="#ff005d" stop-opacity="0.32" />
-      <stop offset="100%" stop-color="#06060f" stop-opacity="0" />
+      <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.92" />
+      <stop offset="28%" stop-color="#eab308" stop-opacity="0.58" />
+      <stop offset="58%" stop-color="#9333ea" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#090c10" stop-opacity="0" />
     </radialGradient>
     <linearGradient id="obsidianDie" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#151d30" />
-      <stop offset="50%" stop-color="#0c1020" />
-      <stop offset="100%" stop-color="#070912" />
+      <stop offset="0%" stop-color="#1c2430" />
+      <stop offset="50%" stop-color="#121821" />
+      <stop offset="100%" stop-color="#0b0f15" />
     </linearGradient>
     <radialGradient id="coreDiamondFill" cx="50%" cy="50%" r="60%">
-      <stop offset="0%" stop-color="#75f6e1" stop-opacity="0.55" />
-      <stop offset="50%" stop-color="#ff005d" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#12142b" stop-opacity="0.95" />
+      <stop offset="0%" stop-color="#fcd34d" stop-opacity="0.5" />
+      <stop offset="50%" stop-color="#9333ea" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#141a23" stop-opacity="0.95" />
     </radialGradient>
     <linearGradient id="splitGlass" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2be8c9" stop-opacity="0.10" />
-      <stop offset="100%" stop-color="#8c2cfb" stop-opacity="0.10" />
+      <stop offset="0%" stop-color="#7c90a6" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#9333ea" stop-opacity="0.08" />
     </linearGradient>
     <linearGradient id="eegGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#2be8c9" stop-opacity="0" />
-      <stop offset="18%" stop-color="#2be8c9" stop-opacity="0.72" />
-      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.95" />
-      <stop offset="52%" stop-color="#ff639c" stop-opacity="0.95" />
-      <stop offset="82%" stop-color="#8c2cfb" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#2be8c9" stop-opacity="0" />
+      <stop offset="0%" stop-color="#7c90a6" stop-opacity="0" />
+      <stop offset="18%" stop-color="#16a34a" stop-opacity="0.72" />
+      <stop offset="48%" stop-color="#fbbf24" stop-opacity="0.95" />
+      <stop offset="52%" stop-color="#eab308" stop-opacity="0.95" />
+      <stop offset="82%" stop-color="#9333ea" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#7c90a6" stop-opacity="0" />
     </linearGradient>
     <filter id="neonGlow" x="-15%" y="-15%" width="130%" height="130%">
       <feGaussianBlur stdDeviation="2.8" result="b" />
@@ -748,7 +748,7 @@ function buildDorsalCyberBrainHeroSvg(
 
   <!-- Plane 2: Horizontal EEG Horizon Waveform -->
   <g id="eeg-horizon-beam" filter="url(#neonGlow)">
-    <path d="${eegHarmonicPts.join(" ")}" fill="none" stroke="#8c2cfb" stroke-width="1.3" stroke-opacity="0.55" />
+    <path d="${eegHarmonicPts.join(" ")}" fill="none" stroke="#9333ea" stroke-width="1.3" stroke-opacity="0.52" />
     <path d="${eegPrimaryPts.join(" ")}" fill="none" stroke="url(#eegGrad)" stroke-width="2.1" />
   </g>
 

@@ -1,10 +1,21 @@
 import type { ReactNode } from "react";
-import { ACCENT_CHIP_BORDER, ACCENT_TEXT, type Accent } from "@/lib/accent";
+import {
+  ACCENT_BG_SOFT,
+  ACCENT_BORDER_SOFT,
+  ACCENT_TEXT,
+  type Accent,
+} from "@/lib/accent";
 
-export function ChipLabel({ children, accent = "primary" }: { children: ReactNode; accent?: Accent }) {
+export function ChipLabel({
+  children,
+  accent = "primary",
+}: {
+  children: ReactNode;
+  accent?: Accent;
+}) {
   return (
     <span
-      className={`chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_TEXT[accent]} inline-block rounded-sm px-3.5 py-1 mb-3 text-xs tracking-[0.2em] uppercase font-mono`}
+      className={`inline-flex items-center rounded-full border px-3 py-1 mb-3 text-xs tracking-[0.16em] uppercase font-mono ${ACCENT_BORDER_SOFT[accent]} ${ACCENT_BG_SOFT[accent]} ${ACCENT_TEXT[accent]}`}
     >
       {children}
     </span>

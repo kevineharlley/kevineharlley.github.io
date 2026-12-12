@@ -53,11 +53,14 @@ import {
   createPlaceholderTexture,
   createTsvPacketShaderParams,
   createTsvWaveguideShaderParams,
-  readThemePaletteFromCSS,
 } from "./brainShaders";
 import {
   getTransientDiveState,
 } from "@/lib/brainDiveStore";
+import {
+  getThemePaletteSnapshot,
+  subscribeThemePalette,
+} from "@/lib/themeMotionStore";
 import {
   DOMAIN_INDEX_MAP,
   MACRO_TO_DEFAULT_REGION,
@@ -357,7 +360,7 @@ export function BrainSiliconStack({
   // ── Immutable Geometry & Initial Shader Parameter Specs ──────────────────
 
   const sceneSpecs = useMemo(() => {
-    const initialPalette = readThemePaletteFromCSS();
+    const initialPalette = getThemePaletteSnapshot();
 
     const albedoPlaceholder = createPlaceholderTexture(14, 18, 32, 0);
     const maskPlaceholder = createPlaceholderTexture(0, 0, 0, 255);
@@ -676,11 +679,11 @@ export function BrainSiliconStack({
     };
   }, [sceneSpecs]);
 
-  // ── Live CSS Theme Uniform Synchronization (`MutationObserver`) ──────────
+  // ── Live CSS Theme Uniform Synchronization ─────────────────────────────
 
   useEffect(() => {
     const syncUniforms = () => {
-      const p = readThemePaletteFromCSS();
+      const p = getThemePaletteSnapshot();
       const isLightVal = p.isLight ? 1 : 0;
 
       for (let i = 0; i < CHIPLET_CONTOURS.length; i++) {
@@ -753,18 +756,9 @@ export function BrainSiliconStack({
     };
 
     syncUniforms();
-    const raf = requestAnimationFrame(syncUniforms);
+    const unsub = subscribeThemePalette(syncUniforms);
 
-    const observer = new MutationObserver(syncUniforms);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class", "style"],
-    });
-
-    return () => {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-    };
+    return unsub;
   }, [invalidate]);
 
   // ── Pointer Parallax Listener ────────────────────────────────────────────

@@ -16,6 +16,12 @@ import {
 import { BRAIN_REGIONS } from "@/data/profile";
 import type { SectionFramingMode } from "@/data/types";
 import { seededRandom } from "../brainContours";
+import { ACCENT_INDEX_MAP } from "../types";
+
+export interface FlightCurvesSpec {
+  flightCamCurve: CatmullRomCurve3;
+  flightTargetCurve: CatmullRomCurve3;
+}
 
 export interface CollateralAxonSpec {
   id: string;
@@ -47,11 +53,9 @@ export interface BrainAxonNetworkSpec {
 const ENTRY_CAM_POS = new Vector3(0, 3.15, 1.95);
 const ENTRY_TARGET = new Vector3(0, -0.35, -0.04);
 
-export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
+export function buildFlightCurves(): FlightCurvesSpec {
   const camPoints: Vector3[] = [ENTRY_CAM_POS.clone()];
   const targetPoints: Vector3[] = [ENTRY_TARGET.clone()];
-  const axonWaypoints: Vector3[] = [new Vector3(0, 0.24, -0.04)];
-  const beaconMatrices: Matrix4[] = [];
 
   for (const region of BRAIN_REGIONS) {
     const anchor = new Vector3(
@@ -70,17 +74,33 @@ export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
       );
     camPoints.push(cam);
     targetPoints.push(anchor);
-    axonWaypoints.push(anchor.clone());
-    beaconMatrices.push(new Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z));
   }
 
-  const flightCamCurve = new CatmullRomCurve3(camPoints, false, "centripetal", 0.5);
-  const flightTargetCurve = new CatmullRomCurve3(
-    targetPoints,
-    false,
-    "centripetal",
-    0.5
-  );
+  return {
+    flightCamCurve: new CatmullRomCurve3(camPoints, false, "centripetal", 0.5),
+    flightTargetCurve: new CatmullRomCurve3(
+      targetPoints,
+      false,
+      "centripetal",
+      0.5
+    ),
+  };
+}
+
+export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
+  const { flightCamCurve, flightTargetCurve } = buildFlightCurves();
+  const axonWaypoints: Vector3[] = [new Vector3(0, 0.24, -0.04)];
+  const beaconMatrices: Matrix4[] = [];
+
+  for (const region of BRAIN_REGIONS) {
+    const anchor = new Vector3(
+      region.anchor3D[0],
+      region.anchor3D[1],
+      region.anchor3D[2]
+    );
+    axonWaypoints.push(anchor);
+    beaconMatrices.push(new Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z));
+  }
   const primaryAxonCurve = new CatmullRomCurve3(
     axonWaypoints,
     false,
@@ -184,7 +204,7 @@ export function buildBrainAxonNetwork(isMobile: boolean): BrainAxonNetworkSpec {
     const regionIdx = i % BRAIN_REGIONS.length;
     return {
       curve,
-      accentIndex: (i + regionIdx) % 5,
+      accentIndex: ACCENT_INDEX_MAP[BRAIN_REGIONS[regionIdx].accent],
       regionIndex: regionIdx,
       phase: seededRandom(i * 19.7 + 3.1),
       speed: 0.055 + seededRandom(i * 41.3 + 7.9) * 0.095,
@@ -331,11 +351,11 @@ export function sampleCameraPoseAtStop(
 
     if (!isMobile && safeAspect >= 1.02) {
       if (framing === "split-right") {
-        splineTarget.addScaledVector(TMP_RIGHT, 0.58 * readingBlend);
-        splinePos.addScaledVector(TMP_RIGHT, 0.38 * readingBlend);
+        splineTarget.addScaledVector(TMP_RIGHT, 0.84 * readingBlend);
+        splinePos.addScaledVector(TMP_RIGHT, 0.58 * readingBlend);
       } else if (framing === "split-left") {
-        splineTarget.addScaledVector(TMP_RIGHT, -0.58 * readingBlend);
-        splinePos.addScaledVector(TMP_RIGHT, -0.38 * readingBlend);
+        splineTarget.addScaledVector(TMP_RIGHT, -0.84 * readingBlend);
+        splinePos.addScaledVector(TMP_RIGHT, -0.58 * readingBlend);
       } else if (framing === "crown-wide") {
         splineTarget.addScaledVector(TMP_UP, -0.28 * readingBlend);
         splinePos.addScaledVector(TMP_VIEW_DIR, -0.36 * readingBlend);

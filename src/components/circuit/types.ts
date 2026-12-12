@@ -33,11 +33,19 @@ export interface ResolvedThemePalette {
 }
 
 export const DOMAIN_ACCENT_MAP: Record<BrainDomainId, Accent> = {
-  frontal: "primary",
-  parietal: "secondary",
-  temporal: "tertiary",
-  occipital: "quaternary",
-  hub: "quinary",
+  frontal: "secondary",
+  parietal: "tertiary",
+  temporal: "primary",
+  occipital: "secondary",
+  hub: "primary",
+};
+
+export const ACCENT_INDEX_MAP: Record<Accent, 0 | 1 | 2 | 3 | 4> = {
+  primary: 0,
+  secondary: 1,
+  tertiary: 2,
+  quaternary: 3,
+  quinary: 4,
 };
 
 export const DOMAIN_INDEX_MAP: Record<BrainDomainId, 0 | 1 | 2 | 3 | 4> = {

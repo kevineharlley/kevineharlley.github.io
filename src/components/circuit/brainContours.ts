@@ -101,13 +101,17 @@ const HALF_KERF = 0.072;
 
 const ACCENT_BY_DOMAIN: Record<
   BrainContourDomainId,
-  { accent: BrainContourAccent; index: 0 | 1 | 2 | 3 | 4 }
+  {
+    domainIndex: 0 | 1 | 2 | 3 | 4;
+    accent: BrainContourAccent;
+    accentIndex: 0 | 1 | 2 | 3 | 4;
+  }
 > = {
-  frontal: { accent: "primary", index: 0 },
-  parietal: { accent: "secondary", index: 1 },
-  temporal: { accent: "tertiary", index: 2 },
-  occipital: { accent: "quaternary", index: 3 },
-  hub: { accent: "quinary", index: 4 },
+  frontal: { domainIndex: 0, accent: "secondary", accentIndex: 1 },
+  parietal: { domainIndex: 1, accent: "tertiary", accentIndex: 2 },
+  temporal: { domainIndex: 2, accent: "primary", accentIndex: 0 },
+  occipital: { domainIndex: 3, accent: "secondary", accentIndex: 1 },
+  hub: { domainIndex: 4, accent: "primary", accentIndex: 0 },
 };
 
 // ── Deterministic Seeded PRNG ──────────────────────────────────────────────
@@ -706,9 +710,9 @@ function createChipletPair(
     {
       id: `${baseName}-left`,
       domainId: baseName,
-      domainIndex: meta.index,
+      domainIndex: meta.domainIndex,
       accent: meta.accent,
-      accentIndex: meta.index,
+      accentIndex: meta.accentIndex,
       hemisphere: "left",
       centroid: [-rightCenter[0], rightCenter[1]],
       contour: leftContour,
@@ -716,9 +720,9 @@ function createChipletPair(
     {
       id: `${baseName}-right`,
       domainId: baseName,
-      domainIndex: meta.index,
+      domainIndex: meta.domainIndex,
       accent: meta.accent,
-      accentIndex: meta.index,
+      accentIndex: meta.accentIndex,
       hemisphere: "right",
       centroid: rightCenter,
       contour: rightContour,
@@ -735,9 +739,9 @@ const hubContour = buildClosedBezierContour(buildDiamondHubCallosumRaw(), 0.14);
 const hubChiplet: ChipletContourSpec = {
   id: "hub-callosum",
   domainId: "hub",
-  domainIndex: ACCENT_BY_DOMAIN.hub.index,
+  domainIndex: ACCENT_BY_DOMAIN.hub.domainIndex,
   accent: ACCENT_BY_DOMAIN.hub.accent,
-  accentIndex: ACCENT_BY_DOMAIN.hub.index,
+  accentIndex: ACCENT_BY_DOMAIN.hub.accentIndex,
   hemisphere: "center",
   centroid: polygonCentroid(hubContour.points),
   contour: hubContour,
@@ -747,9 +751,9 @@ const brainstemContour = buildClosedBezierContour(buildBrainstemUplinkRaw(), 0.1
 const brainstemChiplet: ChipletContourSpec = {
   id: "brainstem-uplink",
   domainId: "occipital",
-  domainIndex: ACCENT_BY_DOMAIN.occipital.index,
-  accent: ACCENT_BY_DOMAIN.occipital.accent,
-  accentIndex: ACCENT_BY_DOMAIN.occipital.index,
+  domainIndex: ACCENT_BY_DOMAIN.occipital.domainIndex,
+  accent: "primary",
+  accentIndex: 0,
   hemisphere: "center",
   centroid: polygonCentroid(brainstemContour.points),
   contour: brainstemContour,
@@ -970,7 +974,7 @@ function generateArteriesAndPinpointSparks(): {
     arteries.push({
       points: chain,
       domainId: "occipital",
-      accent: "quaternary",
+      accent: "primary",
       weight: "primary",
     });
     for (const [bx, by] of chain) {
@@ -1019,22 +1023,22 @@ function classifyDomainAt(sx: number, sy: number): {
   accentIndex: 0 | 1 | 2 | 3 | 4;
 } {
   if (Math.abs(sx) / (CORE_RX + 0.08) + Math.abs(sy - CORE_CENTER_Y) / (CORE_RY + 0.08) <= 1.0) {
-    return { domainIndex: 4, accentIndex: 4 }; // hub
+    return { domainIndex: 4, accentIndex: 0 }; // hub -> primary (gold)
   }
   if (sy < -3.62) {
-    return { domainIndex: 3, accentIndex: 3 }; // brainstem -> occipital
+    return { domainIndex: 3, accentIndex: 0 }; // brainstem -> primary (gold)
   }
   const ax = Math.abs(sx);
   if (sy > centralSulcusY(ax)) {
-    return { domainIndex: 0, accentIndex: 0 }; // frontal
+    return { domainIndex: 0, accentIndex: 1 }; // frontal -> secondary (purple)
   }
   if (sy < occipitalSulcusY(ax)) {
-    return { domainIndex: 3, accentIndex: 3 }; // occipital
+    return { domainIndex: 3, accentIndex: 1 }; // occipital -> secondary (purple)
   }
   if (ax > sylvianSulcusX(sy)) {
-    return { domainIndex: 2, accentIndex: 2 }; // temporal
+    return { domainIndex: 2, accentIndex: 0 }; // temporal -> primary (gold)
   }
-  return { domainIndex: 1, accentIndex: 1 }; // parietal
+  return { domainIndex: 1, accentIndex: 2 }; // parietal -> tertiary (green)
 }
 
 function buildVolumetricGyriCloud(): {
