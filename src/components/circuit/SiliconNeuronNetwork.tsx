@@ -107,6 +107,24 @@ function resolveRegionHex(
   return palette[accent];
 }
 
+function resolveDichroicComplementHex(
+  accent: "primary" | "secondary" | "tertiary" | "quaternary" | "quinary",
+  palette: ResolvedThemePalette
+): string {
+  switch (accent) {
+    case "primary":
+      return palette.secondary;
+    case "secondary":
+      return palette.primary;
+    case "tertiary":
+      return palette.secondary;
+    case "quaternary":
+      return palette.secondary;
+    case "quinary":
+      return palette.tertiary;
+  }
+}
+
 function isPointerOverUiSurface(e: ThreeEvent<PointerEvent | MouseEvent>): boolean {
   const target = e.nativeEvent.target as Element | null;
   return Boolean(target?.closest("[data-ui-surface]"));
@@ -175,8 +193,7 @@ function StopNeuronAssembly({
   const shaderBundle = useMemo(() => {
     const p = getThemePaletteSnapshot();
     const accentHex = resolveRegionHex(regionMeta.accent, p);
-    const secondaryHex =
-      regionMeta.accent === "quaternary" ? p.quinary : p.quaternary;
+    const secondaryHex = resolveDichroicComplementHex(regionMeta.accent, p);
 
     return {
       somaShader: createSiliconSomaShaderParams({
@@ -195,11 +212,12 @@ function StopNeuronAssembly({
       }),
       dendriteShader: createDendriteTraceShaderParams({
         accentHex,
+        secondaryHex,
         primaryHex: p.primary,
         palette: p,
       }),
-      smdShader: createMicroHardwareShaderParams("smd", p),
-      bgaShader: createMicroHardwareShaderParams("bga", p),
+      smdShader: createMicroHardwareShaderParams("smd", p, accentHex, secondaryHex),
+      bgaShader: createMicroHardwareShaderParams("bga", p, accentHex, secondaryHex),
       haloShader: createSynapticHaloPointShaderParams({
         accentHex,
         palette: p,
@@ -243,7 +261,7 @@ function StopNeuronAssembly({
       const p = getThemePaletteSnapshot();
       const isLightVal = p.isLight ? 1 : 0;
       const accentHex = resolveRegionHex(regionMeta.accent, p);
-      const secHex = regionMeta.accent === "quaternary" ? p.quinary : p.quaternary;
+      const secHex = resolveDichroicComplementHex(regionMeta.accent, p);
 
       if (somaMatRef.current) {
         const u = somaMatRef.current.uniforms;
@@ -253,30 +271,41 @@ function StopNeuronAssembly({
         u.uSurface.value.set(p.surfaceColor);
         u.uBoard.value.set(p.boardColor);
         u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
       }
       if (memoryMatRef.current) {
         const u = memoryMatRef.current.uniforms;
         u.uIsLight.value = isLightVal;
         u.uAccent.value.set(accentHex);
         u.uSecondary.value.set(secHex);
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
         u.uSurface.value.set(p.surfaceColor);
       }
       if (dendriteMatRef.current) {
         const u = dendriteMatRef.current.uniforms;
         u.uIsLight.value = isLightVal;
         u.uAccent.value.set(accentHex);
+        u.uSecondary.value.set(secHex);
         u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
         u.uSurface.value.set(p.surfaceColor);
       }
       if (smdMatRef.current) {
-        smdMatRef.current.uniforms.uIsLight.value = isLightVal;
-        smdMatRef.current.uniforms.uPrimary.value.set(p.primary);
-        smdMatRef.current.uniforms.uQuaternary.value.set(p.quaternary);
+        const u = smdMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uAccent.value.set(accentHex);
+        u.uSecondary.value.set(secHex);
       }
       if (bgaMatRef.current) {
-        bgaMatRef.current.uniforms.uIsLight.value = isLightVal;
-        bgaMatRef.current.uniforms.uPrimary.value.set(p.primary);
-        bgaMatRef.current.uniforms.uQuaternary.value.set(p.quaternary);
+        const u = bgaMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uAccent.value.set(accentHex);
+        u.uSecondary.value.set(secHex);
       }
       if (haloMatRef.current) {
         haloMatRef.current.uniforms.uIsLight.value = isLightVal;
@@ -367,6 +396,11 @@ function StopNeuronAssembly({
         : 0;
     const clock = sampleSymphonyClock();
     const dVoice = clock.voices.dendrite;
+    const voiceEnergy =
+      dVoice.currentNote.velocity > 0.01
+        ? 0.45 + 0.55 * dVoice.currentNote.velocity
+        : 0.22;
+    const rmVal = reducedMotion ? 1 : 0;
 
     if (somaMatRef.current) {
       const u = somaMatRef.current.uniforms;
@@ -376,6 +410,8 @@ function StopNeuronAssembly({
       u.uFocus.value = isFocused + anim.axonHover * 1.2;
       u.uReveal.value = globalReveal;
       u.uNodeReveal.value = anim.nodeReveal;
+      u.uVoiceEnergy.value = voiceEnergy;
+      u.uReducedMotion.value = rmVal;
     }
     if (memoryMatRef.current) {
       const u = memoryMatRef.current.uniforms;
@@ -384,6 +420,8 @@ function StopNeuronAssembly({
       u.uBurst.value = anim.burst;
       u.uReveal.value = globalReveal;
       u.uNodeReveal.value = anim.nodeReveal;
+      u.uVoiceEnergy.value = voiceEnergy;
+      u.uReducedMotion.value = rmVal;
     }
     if (dendriteMatRef.current) {
       const u = dendriteMatRef.current.uniforms;
@@ -392,21 +430,25 @@ function StopNeuronAssembly({
       u.uBurst.value = anim.burst;
       u.uReveal.value = globalReveal;
       u.uNodeReveal.value = anim.nodeReveal;
+      u.uReducedMotion.value = rmVal;
       u.uStepsPerLink.value = dVoice.stepsPerLink;
       u.uStepFrac.value = reducedMotion ? 0.5 : dVoice.glideT;
       u.uStepArrival.value = reducedMotion ? 0.25 : dVoice.arrivalFlash;
-      u.uVoiceEnergy.value =
-        dVoice.currentNote.velocity > 0.01
-          ? 0.45 + 0.55 * dVoice.currentNote.velocity
-          : 0.22;
+      u.uVoiceEnergy.value = voiceEnergy;
     }
     if (smdMatRef.current) {
-      smdMatRef.current.uniforms.uReveal.value = globalReveal;
-      smdMatRef.current.uniforms.uNodeReveal.value = anim.nodeReveal;
+      const u = smdMatRef.current.uniforms;
+      u.uTime.value = elapsed;
+      u.uReveal.value = globalReveal;
+      u.uNodeReveal.value = anim.nodeReveal;
+      u.uReducedMotion.value = rmVal;
     }
     if (bgaMatRef.current) {
-      bgaMatRef.current.uniforms.uReveal.value = globalReveal;
-      bgaMatRef.current.uniforms.uNodeReveal.value = anim.nodeReveal;
+      const u = bgaMatRef.current.uniforms;
+      u.uTime.value = elapsed;
+      u.uReveal.value = globalReveal;
+      u.uNodeReveal.value = anim.nodeReveal;
+      u.uReducedMotion.value = rmVal;
     }
     if (haloMatRef.current) {
       const u = haloMatRef.current.uniforms;
@@ -476,6 +518,7 @@ function StopNeuronAssembly({
     >
       <mesh
         geometry={bundle.data.somaGeo}
+        renderOrder={3}
         onPointerMove={handlePointer("soma")}
         onPointerOut={handleOut("soma")}
         onClick={handleClick}
@@ -485,6 +528,7 @@ function StopNeuronAssembly({
 
       <mesh
         geometry={bundle.data.memoryGeo}
+        renderOrder={3}
         onPointerMove={handlePointer("memory")}
         onPointerOut={handleOut("memory")}
         onClick={handleClick}
@@ -494,6 +538,7 @@ function StopNeuronAssembly({
 
       <mesh
         geometry={bundle.data.dendriteGeo}
+        renderOrder={2}
         onPointerMove={handlePointer("dendrite")}
         onPointerOut={handleOut("dendrite")}
         onClick={handleClick}
@@ -509,6 +554,7 @@ function StopNeuronAssembly({
           ref={smdInstRef}
           args={[sharedSmdGeo, undefined, bundle.data.smdMatrices.length]}
           frustumCulled={false}
+          renderOrder={2}
         >
           <shaderMaterial ref={smdMatRef} args={[shaderBundle.smdShader]} />
         </instancedMesh>
@@ -519,12 +565,13 @@ function StopNeuronAssembly({
           ref={bgaInstRef}
           args={[sharedBgaGeo, undefined, bundle.data.bgaMatrices.length]}
           frustumCulled={false}
+          renderOrder={2}
         >
           <shaderMaterial ref={bgaMatRef} args={[shaderBundle.bgaShader]} />
         </instancedMesh>
       )}
 
-      <points geometry={bundle.data.haloPointsGeo} renderOrder={4}>
+      <points geometry={bundle.data.haloPointsGeo} renderOrder={6}>
         <shaderMaterial ref={haloMatRef} args={[shaderBundle.haloShader]} />
       </points>
     </group>
@@ -1045,10 +1092,12 @@ export function SiliconNeuronNetwork({
 
     const clock = sampleSymphonyClock();
     const scrollGlowBoost = dive.scrollVelocity + anim.axonInspectBoost * 1.6;
+    const rmVal = reducedMotion ? 1 : 0;
 
     if (primarySheathMatRef.current) {
       primarySheathMatRef.current.uniforms.uTime.value = elapsed;
       primarySheathMatRef.current.uniforms.uReveal.value = reveal;
+      primarySheathMatRef.current.uniforms.uReducedMotion.value = rmVal;
     }
     if (primaryCoreMatRef.current) {
       primaryCoreMatRef.current.uniforms.uTime.value = elapsed;
@@ -1061,6 +1110,7 @@ export function SiliconNeuronNetwork({
       if (sheathMat) {
         sheathMat.uniforms.uTime.value = elapsed;
         sheathMat.uniforms.uReveal.value = reveal;
+        sheathMat.uniforms.uReducedMotion.value = rmVal;
       }
       const coreMat = collateralCoreMatRefs.current[i];
       if (coreMat) {
@@ -1072,7 +1122,9 @@ export function SiliconNeuronNetwork({
 
     if (stepRingMatRef.current) {
       const u = stepRingMatRef.current.uniforms;
+      u.uTime.value = elapsed;
       u.uReveal.value = reveal;
+      u.uReducedMotion.value = rmVal;
       u.uVoiceGlide.value.set(
         clock.voices.backbone.glideT,
         clock.voices.collateralA.glideT,
@@ -1217,7 +1269,7 @@ export function SiliconNeuronNetwork({
       </mesh>
       <mesh
         geometry={networkSpecs.axonNetwork.primaryAxonTube}
-        renderOrder={3}
+        renderOrder={4}
       >
         <shaderMaterial
           ref={primarySheathMatRef}
@@ -1236,7 +1288,7 @@ export function SiliconNeuronNetwork({
               args={[networkSpecs.collateralCoreShaders[idx]]}
             />
           </mesh>
-          <mesh geometry={col.tubeGeo} renderOrder={3}>
+          <mesh geometry={col.tubeGeo} renderOrder={4}>
             <shaderMaterial
               ref={(el) => {
                 collateralSheathMatRefs.current[idx] = el;
@@ -1256,7 +1308,7 @@ export function SiliconNeuronNetwork({
           MAX_STEP_RINGS,
         ]}
         frustumCulled={false}
-        renderOrder={4}
+        renderOrder={2}
       >
         <shaderMaterial
           ref={stepRingMatRef}
@@ -1275,13 +1327,19 @@ export function SiliconNeuronNetwork({
       </instancedMesh>
 
       {/* Structured 3D Backplane Circuit Lattice (45°/90° Traces + Circular SDF Micro-Vias) */}
-      <lineSegments geometry={networkSpecs.axonNetwork.ambientLinesGeo}>
+      <lineSegments
+        geometry={networkSpecs.axonNetwork.ambientLinesGeo}
+        renderOrder={0}
+      >
         <shaderMaterial
           ref={backplaneLinesMatRef}
           args={[networkSpecs.backplaneLinesShader]}
         />
       </lineSegments>
-      <points geometry={networkSpecs.axonNetwork.ambientNodesGeo}>
+      <points
+        geometry={networkSpecs.axonNetwork.ambientNodesGeo}
+        renderOrder={0}
+      >
         <shaderMaterial
           ref={backplaneViaMatRef}
           args={[networkSpecs.backplaneViaShader]}

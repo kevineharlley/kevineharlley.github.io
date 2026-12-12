@@ -16,6 +16,7 @@ import {
   UnsignedByteType,
   type ShaderMaterialParameters,
 } from "three";
+import { GLSL_LIQUID_CRYSTAL_CORE } from "./liquidCrystalGlsl";
 import type { ResolvedThemePalette } from "./types";
 
 const DARK_DEFAULTS: ResolvedThemePalette = {
@@ -92,6 +93,7 @@ export function createCorticalDieShaderParams(opts: {
       uHover: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: opts.palette.isLight ? 1 : 0 },
+      uReducedMotion: { value: 0 },
       uAlbedoMap: { value: opts.albedoMap },
       uMaskMap: { value: opts.maskMap },
       uNormalMap: { value: opts.normalMap },
@@ -124,10 +126,13 @@ export function createCorticalDieShaderParams(opts: {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_LIQUID_CRYSTAL_CORE}
+
       uniform float uTime;
       uniform float uHover;
       uniform float uDiveFade;
       uniform float uIsLight;
+      uniform float uReducedMotion;
       uniform sampler2D uAlbedoMap;
       uniform sampler2D uMaskMap;
       uniform sampler2D uNormalMap;
@@ -158,14 +163,17 @@ export function createCorticalDieShaderParams(opts: {
           vWorldNormal + vec3(nSample.x * 1.15, 0.0, -nSample.y * 1.15) * topCapMask
         );
 
-        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float camDist = length(toCam);
+        vec3 viewDir = toCam / max(1e-4, camDist);
+
         // Overhead-forward key light illuminates both anterior frontal (-Z) & posterior occipital (+Z) 3D domes evenly
         vec3 keyLight = normalize(vec3(0.42, 0.90, 0.14));
         vec3 rimLight = normalize(vec3(-0.46, 0.68, -0.56));
 
         float ndl = max(0.0, dot(perturbedN, keyLight));
         float rimNdl = max(0.0, dot(perturbedN, rimLight));
-        float ndv = max(0.0, dot(perturbedN, viewDir));
+        float ndv = clamp(abs(dot(perturbedN, viewDir)), 0.0, 1.0);
         vec3 halfVec = normalize(keyLight + viewDir);
         float wetSpec = pow(max(0.0, dot(perturbedN, halfVec)), 96.0);
         float opalSpec = pow(max(0.0, dot(perturbedN, halfVec)), 20.0);
@@ -177,18 +185,35 @@ export function createCorticalDieShaderParams(opts: {
         float outerGyriWeight = smoothstep(0.32, 0.72, radialNorm);
         float centerPurpleWeight = 1.0 - smoothstep(0.08, 0.72, radialNorm);
 
-        // Wet-gloss Black Opal body with a deep dark Tyrian-purple central gradient (zero navy cast)
-        vec3 pitchOpal = vec3(0.020, 0.018, 0.028);
+        // Unified Studio Liquid-Metal Reflection Rig (gated clear of steep outer contour edges)
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec3 R = reflect(-viewDir, perturbedN);
+        vec2 env = evalStudioLiquidEnv(R, drift);
+        float rimGlareGate = topCapMask * smoothstep(0.18, 0.54, ndv) * smoothstep(0.98, 0.70, radialNorm);
+        float innerBevelMask = smoothstep(0.97, 0.76, radialNorm);
+        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist) * innerBevelMask;
+
+        vec3 liquidRibbon = tintAnodizedLiquidMetal(
+          uAccent,
+          uQuaternary,
+          env.x * (0.45 + 0.55 * rimGlareGate),
+          env.y * rimGlareGate,
+          fresnel * innerBevelMask,
+          uIsLight
+        );
+
+        // Wet-gloss Black Opal body with a deep dark Tyrian-purple central gradient (smoked tourmaline in light mode)
+        vec3 pitchOpal = mix(vec3(0.018, 0.016, 0.028), vec3(0.065, 0.072, 0.105), uIsLight);
         vec3 purpleCoreBase = mix(uSurface, uBoard * 0.65 + uSecondary * 0.22, 0.78);
         vec3 darkDieBase = mix(pitchOpal, purpleCoreBase, centerPurpleWeight);
-        vec3 lightDieBase = mix(vec3(0.11, 0.12, 0.17), uBoard * 0.34, 0.24);
+        vec3 lightDieBase = mix(vec3(0.09, 0.10, 0.14), uBoard * 0.34, 0.24);
         vec3 proceduralBase = mix(darkDieBase, lightDieBase, uIsLight);
 
         // Neutralize old blue/cyan relief casts into high-contrast glossy black-opal gyri folds
         float gyriLum = dot(albedoSample.rgb, vec3(0.299, 0.587, 0.114));
         float gyriSculpt = pow(clamp(gyriLum * 1.48, 0.0, 1.0), 1.24);
         vec3 darkRelief = mix(pitchOpal, vec3(0.17, 0.15, 0.22), gyriSculpt) + uSecondary * centerPurpleWeight * 0.08;
-        vec3 lightRelief = albedoSample.rgb * (0.68 + 0.28 * outerGyriWeight) + vec3(0.08, 0.10, 0.14);
+        vec3 lightRelief = mix(vec3(0.07, 0.08, 0.11), albedoSample.rgb * (0.58 + 0.24 * outerGyriWeight), 0.72);
         vec3 sourceRelief = mix(darkRelief, lightRelief, uIsLight);
 
         vec3 sculptedAlbedo = mix(
@@ -204,16 +229,22 @@ export function createCorticalDieShaderParams(opts: {
         vec3 emeraldTone = mix(forestDeep, mix(uTertiary, forestBright, 0.55), 0.72);
         vec3 emeraldVioletRim = mix(emeraldTone * 1.12, uSecondary * 1.32, opalPhase);
 
-        // Gate wet specular away from steep outer contour edges to eliminate white perimeter blotches
-        float rimGlareGate = topCapMask * smoothstep(0.18, 0.54, ndv) * smoothstep(0.98, 0.70, radialNorm);
         vec3 litSilicon =
-          sculptedAlbedo * (0.44 + ndl * 0.76 + rimNdl * 0.54) +
-          vec3(0.95, 0.96, 1.0) * wetSpec * 0.74 * rimGlareGate +
+          sculptedAlbedo * (0.38 + ndl * 0.68 + rimNdl * 0.48) +
+          liquidRibbon * (0.48 + 0.34 * topCapMask + uHover * 0.24) +
+          vec3(0.95, 0.96, 1.0) * wetSpec * 0.48 * rimGlareGate +
           emeraldVioletRim * opalSpec * 0.20 * smoothstep(0.12, 0.45, ndv) +
-          mix(emeraldVioletRim, uAccent, 0.42) * fresnel * (0.30 + uHover * 0.48);
+          mix(emeraldVioletRim, normalizeAnodizedAlloy(uAccent), 0.46) * fresnel * (0.28 + uHover * 0.46) +
+          mix(normalizeAnodizedAlloy(uAccent), vec3(1.16), 0.5) * bevelGlint * (0.40 + uHover * 0.35);
 
-        // Multi-weight 45° PCB arteries: 22k bronze-gold, dark Tyrian plum & Forest Emerald (zero cyan mix)
+        // Refracted second-depth subsurface lithography mask beneath primary 45° cortical arteries
+        vec2 refractShift = computeRefractUvOffset(viewDir, perturbedN, 0.65);
+        vec2 uvDeep = clamp(vUv + refractShift * 0.022 * topCapMask, vec2(0.0), vec2(1.0));
+        vec3 maskDeep = texture2D(uMaskMap, uvDeep).rgb;
+
+        // Multi-weight 45° PCB arteries: 22k bronze-gold, dark Tyrian plum & Forest Emerald
         float arteryMask = smoothstep(0.18, 0.68, maskSample.r) * topCapMask;
+        float deepArteryMask = smoothstep(0.24, 0.74, maskDeep.r) * topCapMask;
         vec3 arteryPalette = mix(
           mix(uPrimary, mix(uTertiary, forestBright, 0.42), smoothstep(0.18, 0.7, radialNorm)),
           uAccent,
@@ -226,12 +257,13 @@ export function createCorticalDieShaderParams(opts: {
         float coreHalo = smoothstep(0.14, 0.7, maskSample.b) * exp(-coreDist * 1.65) * topCapMask;
 
         // Traveling cortical artery wave outward from Thalamus Nexus
-        float wave = 0.5 + 0.5 * sin(coreDist * 3.6 - uTime * 2.6 + vWorldPos.x * 0.65);
+        float wave = 0.5 + 0.5 * sin(coreDist * 3.6 - (1.0 - uReducedMotion) * uTime * 2.6 + vWorldPos.x * 0.65);
         float pulseCrest = pow(wave, 4.0);
 
         float emissiveGain = mix(1.06, 0.80, uIsLight) * (1.0 + uHover * 0.62);
         vec3 arteryGlow =
-          arteryPalette * arteryMask * (0.76 + pulseCrest * 0.92) * (1.0 - outerGyriWeight * 0.22) * emissiveGain +
+          arteryPalette * arteryMask * (0.72 + pulseCrest * 0.88) * (1.0 - outerGyriWeight * 0.22) * emissiveGain +
+          mix(uSecondary, emeraldVioletRim, 0.5) * deepArteryMask * 0.28 * emissiveGain +
           mix(arteryPalette, vec3(1.12), 0.32) * pinpointSpark * (0.85 + pulseCrest * 0.65) * emissiveGain +
           mix(uSecondary * 0.86, uPrimary * 0.62, 0.34) * coreHalo * 0.38 * emissiveGain;
 
@@ -243,7 +275,8 @@ export function createCorticalDieShaderParams(opts: {
           mix(uSecondary, uTertiary, 0.32) * subsurfaceCore * (0.30 + sideMask * 0.42) * mix(1.0, 0.72, uIsLight) +
           mix(emeraldVioletRim, uAccent, 0.44) * sideMask * flankWrap * (0.14 + fresnel * 0.24 + uHover * 0.36);
 
-        float alpha = mix(1.0, 0.16, uDiveFade);
+        float metalSolid = clamp(env.x * 0.85 * rimGlareGate + fresnel * 0.8 + bevelGlint * 0.8, 0.0, 1.0);
+        float alpha = mix(0.86, 0.99, metalSolid) * mix(1.0, 0.16, uDiveFade);
         gl_FragColor = vec4((litSilicon + arteryGlow + innerWallGlow) * mix(1.0, 0.72, uDiveFade), alpha);
       }
     `,
@@ -265,6 +298,7 @@ export function createCentralCoreShaderParams(
       uHoverBoost: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
+      uReducedMotion: { value: 0 },
       uSurface: { value: new Color(palette.surfaceColor) },
       uBoard: { value: new Color(palette.boardColor) },
       uPrimary: { value: new Color(palette.primary) },
@@ -287,10 +321,13 @@ export function createCentralCoreShaderParams(
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_LIQUID_CRYSTAL_CORE}
+
       uniform float uTime;
       uniform float uHoverBoost;
       uniform float uDiveFade;
       uniform float uIsLight;
+      uniform float uReducedMotion;
       uniform vec3 uSurface;
       uniform vec3 uBoard;
       uniform vec3 uPrimary;
@@ -305,9 +342,15 @@ export function createCentralCoreShaderParams(
 
       void main() {
         vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float camDist = length(toCam);
+        vec3 V = toCam / max(1e-4, camDist);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         float fresnel = pow(1.0 - ndv, 2.6);
+
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
 
         vec3 keyDir = normalize(vec3(0.42, 0.86, 0.48));
         vec3 rimDir = normalize(vec3(-0.56, 0.52, -0.58));
@@ -317,30 +360,42 @@ export function createCentralCoreShaderParams(
         float facetRimSpec = pow(max(0.0, dot(N, halfRim)), 26.0);
         float ndl = max(0.0, dot(N, keyDir));
 
-        // 1. Glossy Black-Opal silicon crystal facets with dark Tyrian depth & Forest Emerald internal rim
+        // 1. Glossy Black-Opal silicon crystal facets + studio liquid-metal facet sheen
         float opalAngle = 0.5 + 0.5 * sin(vLocalPos.x * 7.2 - vLocalPos.z * 6.4 + fresnel * 3.8);
         vec3 forestHighlight = mix(uTertiary, vec3(0.290, 0.871, 0.502), 0.45);
         vec3 opalBase = mix(vec3(0.014, 0.012, 0.024), uBoard * 0.42 + uSurface * 0.28, 0.55);
         vec3 opalInternal = mix(forestHighlight * 0.74, uSecondary * 0.95, opalAngle);
-        vec3 gemBody = opalBase * (0.45 + 0.55 * ndl)
+        vec3 liquidCrown = tintAnodizedLiquidMetal(
+          mix(uPrimary, uSecondary, opalAngle * 0.5),
+          uQuaternary,
+          env.x,
+          env.y,
+          fresnel,
+          uIsLight
+        );
+        vec3 gemBody = opalBase * (0.40 + 0.50 * ndl)
+          + liquidCrown * 0.56
           + opalInternal * fresnel * 0.54
-          + vec3(0.92, 0.96, 1.0) * facetKeySpec * 0.58
-          + mix(uSecondary, forestHighlight, 0.42) * facetRimSpec * 0.44;
+          + vec3(0.92, 0.96, 1.0) * facetKeySpec * 0.50
+          + mix(uSecondary, forestHighlight, 0.42) * facetRimSpec * 0.42
+          + mix(uPrimary, vec3(1.16), 0.55) * bevelGlint * 0.48;
 
-        // 2. Crisp silicon lithographic micro-traces etched across outer crown facets
+        // 2. Refracted silicon lithographic micro-traces etched across outer crown facets
+        vec2 refrShift = computeRefractUvOffset(V, N, 0.63) * 0.045;
+        vec2 refrPos = vLocalPos.xz + refrShift;
         float r = length(vLocalPos.xz);
-        float dDiamond = (abs(vLocalPos.x) / 0.44 + abs(vLocalPos.z) / 0.46);
-        float traceGridA = 1.0 - smoothstep(0.0, 0.075, abs(fract((vLocalPos.x + vLocalPos.z) * 11.5) - 0.5));
-        float traceGridB = 1.0 - smoothstep(0.0, 0.075, abs(fract((vLocalPos.x - vLocalPos.z) * 11.5) - 0.5));
+        float dDiamond = (abs(refrPos.x) / 0.44 + abs(refrPos.y) / 0.46);
+        float traceGridA = 1.0 - smoothstep(0.0, 0.075, abs(fract((refrPos.x + refrPos.y) * 11.5) - 0.5));
+        float traceGridB = 1.0 - smoothstep(0.0, 0.075, abs(fract((refrPos.x - refrPos.y) * 11.5) - 0.5));
         float radialStep = 1.0 - smoothstep(0.0, 0.09, abs(fract(dDiamond * 3.2) - 0.5));
         float etchZone = smoothstep(0.16, 0.36, dDiamond) * smoothstep(1.02, 0.55, dDiamond);
         vec3 siliconEtch =
-          uPrimary * 0.38 * traceGridA * etchZone +
-          uSecondary * 0.48 * traceGridB * etchZone +
-          mix(uTertiary, uPrimary, 0.5) * 0.32 * radialStep * etchZone;
+          uPrimary * 0.40 * traceGridA * etchZone +
+          uSecondary * 0.50 * traceGridB * etchZone +
+          mix(uTertiary, uPrimary, 0.5) * 0.34 * radialStep * etchZone;
 
         // 3. Contained Tyrian-Purple Corona + Pinpoint 22k Bronze-Gold Star Spark (tamed below Bloom blowout)
-        float pulse = 0.86 + 0.14 * sin(uTime * 2.4 - dDiamond * 5.0);
+        float pulse = 0.86 + 0.14 * sin((1.0 - uReducedMotion) * uTime * 2.4 - dDiamond * 5.0);
         float purpleCorona = exp(-pow((dDiamond - 0.24) * 5.6, 2.0)) * 0.85 + exp(-dDiamond * 3.4) * 0.42;
         float bronzeNucleus = exp(-r * 17.5);
         float starSpokes =
@@ -355,10 +410,10 @@ export function createCentralCoreShaderParams(
           bronzeSparkColor * goldSparkMask * 0.98 * (0.9 + 0.1 * pulse);
 
         vec3 rawColor = (gemBody + siliconEtch + coreSpark) * (1.0 + uHoverBoost * 0.22) * mix(1.0, 0.82, uIsLight);
-        // Clamp below 1.12 so HDR Bloom yields only a delicate jewel glint without whiteout
-        vec3 finalColor = min(rawColor, vec3(1.12));
+        // Clamp below 1.14 so HDR Bloom yields only a delicate jewel glint without whiteout
+        vec3 finalColor = min(rawColor, vec3(1.14));
 
-        float alpha = clamp(0.86 + fresnel * 0.12, 0.0, 0.98) * mix(1.0, 0.0, smoothstep(0.15, 0.92, uDiveFade));
+        float alpha = clamp(0.86 + fresnel * 0.12 + env.y * 0.1, 0.0, 0.99) * mix(1.0, 0.0, smoothstep(0.15, 0.92, uDiveFade));
         gl_FragColor = vec4(finalColor, alpha);
       }
     `,
@@ -383,6 +438,7 @@ export function createInterposerGlassShaderParams(opts: {
       uDelam: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: opts.palette.isLight ? 1 : 0 },
+      uReducedMotion: { value: 0 },
       uMaskMap: { value: opts.maskMap },
       uBoard: { value: new Color(opts.palette.boardColor) },
       uPrimary: { value: new Color(opts.palette.primary) },
@@ -409,12 +465,15 @@ export function createInterposerGlassShaderParams(opts: {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_LIQUID_CRYSTAL_CORE}
+
       uniform float uTime;
       uniform float uLayerPhase;
       uniform float uHoverBoost;
       uniform float uDelam;
       uniform float uDiveFade;
       uniform float uIsLight;
+      uniform float uReducedMotion;
       uniform sampler2D uMaskMap;
       uniform vec3 uBoard;
       uniform vec3 uPrimary;
@@ -433,6 +492,9 @@ export function createInterposerGlassShaderParams(opts: {
         vec3 V = normalize(cameraPosition - vWorldPos);
         float fresnel = pow(1.0 - abs(dot(N, V)), 2.5);
         float topMask = smoothstep(0.35, 0.85, vCapMask);
+
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
 
         vec3 maskSample = texture2D(uMaskMap, vUv).rgb;
         float busMask = smoothstep(0.22, 0.74, maskSample.g) * topMask;
@@ -453,7 +515,7 @@ export function createInterposerGlassShaderParams(opts: {
         }
 
         float flow = sin(
-          (abs(vWorldPos.x) * 2.6 + vWorldPos.z * 2.0) - uTime * 3.0 + uLayerPhase * 3.14159
+          (abs(vWorldPos.x) * 2.6 + vWorldPos.z * 2.0) - (1.0 - uReducedMotion) * uTime * 3.0 + uLayerPhase * 3.14159
         );
         float pulse = pow(0.5 + 0.5 * flow, 3.5);
 
@@ -464,14 +526,16 @@ export function createInterposerGlassShaderParams(opts: {
         vec3 glassTint = mix(uBoard * 0.55, opalRim, 0.54);
         vec3 darkGlass = glassTint * (0.14 + fresnel * 1.18);
         vec3 lightGlass = mix(vec3(0.06, 0.22, 0.16), glassTint, 0.65) * (0.36 + fresnel * 0.82);
-        vec3 color = mix(darkGlass, lightGlass, uIsLight);
+        vec3 color = mix(darkGlass, lightGlass, uIsLight)
+          + opalRim * env.x * 0.16
+          + vec3(1.10, 1.13, 1.18) * env.y * 0.50;
 
         float hdrScale = mix(1.06, 0.78, uIsLight) * (1.0 + uHoverBoost * 0.22) * delamVis;
         color += busTint * busMask * (0.38 + pulse * 0.84) * hdrScale;
         color += mix(busTint, vec3(1.12), 0.30) * sparkPin * (0.50 + pulse * 0.60) * hdrScale;
 
         float baseAlpha = mix(0.04, 0.08, uIsLight);
-        float alpha = clamp((baseAlpha + fresnel * 0.34 + busMask * 0.36 + sparkPin * 0.28) * delamVis, 0.0, 0.78) * mix(1.0, 0.18, uDiveFade);
+        float alpha = clamp((baseAlpha + fresnel * 0.34 + env.y * 0.16 + busMask * 0.36 + sparkPin * 0.28) * delamVis, 0.0, 0.78) * mix(1.0, 0.18, uDiveFade);
 
         gl_FragColor = vec4(color, alpha);
       }
@@ -856,6 +920,7 @@ export function createEndocraniumShaderParams(
       uHoverBoost: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
+      uReducedMotion: { value: 0 },
       uSurface: { value: new Color(palette.surfaceColor) },
       uBoard: { value: new Color(palette.boardColor) },
       uPrimary: { value: new Color(palette.primary) },
@@ -876,10 +941,13 @@ export function createEndocraniumShaderParams(
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_LIQUID_CRYSTAL_CORE}
+
       uniform float uTime;
       uniform float uHoverBoost;
       uniform float uDiveFade;
       uniform float uIsLight;
+      uniform float uReducedMotion;
       uniform vec3 uSurface;
       uniform vec3 uBoard;
       uniform vec3 uPrimary;
@@ -896,16 +964,27 @@ export function createEndocraniumShaderParams(
         float ndl = max(0.0, dot(N, normalize(vec3(0.36, 0.84, 0.52))));
         float fresnel = pow(1.0 - max(0.0, abs(dot(N, V))), 2.6);
 
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+        vec3 terraceAlloy = tintAnodizedLiquidMetal(
+          mix(uSecondary, uTertiary, 0.35),
+          vec3(0.84, 0.88, 0.95),
+          env.x * 0.72,
+          env.y * 0.65,
+          fresnel,
+          uIsLight
+        );
+
         // Stepped dark Tyrian-obsidian silicon substrate underneath the high-arch lobes
         float r = length(vLocalPos.xz);
         float terraceBand = 1.0 - smoothstep(0.0, 0.08, abs(fract(vWorldPos.y * 4.5) - 0.5));
         float busX = 1.0 - smoothstep(0.0, 0.055, abs(fract(vWorldPos.x * 3.8 + vWorldPos.z * 3.8) - 0.5));
         float busZ = 1.0 - smoothstep(0.0, 0.055, abs(fract(vWorldPos.x * 3.8 - vWorldPos.z * 3.8) - 0.5));
-        float wave = 0.5 + 0.5 * sin(r * 4.2 - uTime * 2.4);
+        float wave = 0.5 + 0.5 * sin(r * 4.2 - (1.0 - uReducedMotion) * uTime * 2.4);
 
         vec3 darkBody = mix(vec3(0.012, 0.010, 0.020), uBoard * 0.72 + uSurface * 0.25, 0.65);
-        vec3 lightBody = mix(vec3(0.10, 0.11, 0.16), uBoard * 0.38, 0.25);
-        vec3 base = mix(darkBody, lightBody, uIsLight) * (0.38 + ndl * 0.68);
+        vec3 lightBody = mix(vec3(0.08, 0.09, 0.14), uBoard * 0.34, 0.25);
+        vec3 base = mix(darkBody, lightBody, uIsLight) * (0.36 + ndl * 0.62) + terraceAlloy * 0.38;
 
         vec3 forestMid = mix(uTertiary, vec3(0.290, 0.871, 0.502), 0.35);
         vec3 traceGlow =
@@ -935,6 +1014,7 @@ export function createPhotonicRibShaderParams(
       uHoverBoost: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
+      uReducedMotion: { value: 0 },
       uPrimary: { value: new Color(palette.primary) },
       uSecondary: { value: new Color(palette.secondary) },
       uTertiary: { value: new Color(palette.tertiary) },
@@ -953,10 +1033,13 @@ export function createPhotonicRibShaderParams(
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_LIQUID_CRYSTAL_CORE}
+
       uniform float uTime;
       uniform float uHoverBoost;
       uniform float uDiveFade;
       uniform float uIsLight;
+      uniform float uReducedMotion;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
       uniform vec3 uTertiary;
@@ -967,16 +1050,30 @@ export function createPhotonicRibShaderParams(
 
       void main() {
         vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float camDist = length(toCam);
+        vec3 V = toCam / max(1e-4, camDist);
         float fresnel = pow(1.0 - abs(dot(N, V)), 2.2);
-        float pulse = pow(0.5 + 0.5 * sin(vUv.x * 12.566 - uTime * 3.1 + abs(vWorldPos.x)), 3.0);
+
+        float drift = (1.0 - uReducedMotion) * uTime * 0.16;
+        vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
+        float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist);
+        float pulse = pow(0.5 + 0.5 * sin(vUv.x * 12.566 - (1.0 - uReducedMotion) * uTime * 3.1 + abs(vWorldPos.x)), 3.0);
 
         vec3 forestBright = vec3(0.290, 0.871, 0.502);
         float band = fract(abs(vWorldPos.x) * 0.45 + vWorldPos.z * 0.35);
         vec3 ribColor = mix(uSecondary * 1.15, uPrimary * 1.05, smoothstep(0.2, 0.6, band));
         ribColor = mix(ribColor, mix(uTertiary, forestBright, 0.45), smoothstep(0.65, 0.95, band));
 
-        vec3 darkConduit = vec3(0.03, 0.02, 0.05) + ribColor * (0.48 + pulse * 0.62 + fresnel * 0.55);
+        vec3 liquidRib = tintAnodizedLiquidMetal(
+          ribColor,
+          vec3(0.90, 0.94, 1.0),
+          env.x,
+          env.y,
+          fresnel,
+          uIsLight
+        );
+        vec3 darkConduit = liquidRib * 0.72 + ribColor * (0.36 + pulse * 0.54 + fresnel * 0.48) + vec3(1.12) * bevelGlint * 0.35;
         vec3 color = darkConduit * (1.0 + uHoverBoost * 0.25) * mix(1.0, 0.78, uIsLight);
         float alpha = clamp(0.84 + fresnel * 0.16, 0.0, 0.98) * mix(1.0, 0.14, uDiveFade);
         gl_FragColor = vec4(color, alpha);

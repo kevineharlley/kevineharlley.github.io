@@ -1360,20 +1360,25 @@ export function BrainSiliconStack({
         : clock.downbeatEnvelope;
       packetMatRef.current.uniforms.uDiveFade.value = diveFade;
     }
+    const rmVal = reducedMotion ? 1 : 0;
+
     if (centralCoreMatRef.current) {
       centralCoreMatRef.current.uniforms.uTime.value = elapsed;
       centralCoreMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
       centralCoreMatRef.current.uniforms.uDiveFade.value = diveFade;
+      centralCoreMatRef.current.uniforms.uReducedMotion.value = rmVal;
     }
     if (endocraniumMatRef.current) {
       endocraniumMatRef.current.uniforms.uTime.value = elapsed;
       endocraniumMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
       endocraniumMatRef.current.uniforms.uDiveFade.value = diveFade;
+      endocraniumMatRef.current.uniforms.uReducedMotion.value = rmVal;
     }
     if (bridgeRibsMatRef.current) {
       bridgeRibsMatRef.current.uniforms.uTime.value = elapsed;
       bridgeRibsMatRef.current.uniforms.uHoverBoost.value = anim.hoverBoost;
       bridgeRibsMatRef.current.uniforms.uDiveFade.value = diveFade;
+      bridgeRibsMatRef.current.uniforms.uReducedMotion.value = rmVal;
     }
     if (meniscusMatRef.current) {
       meniscusMatRef.current.uniforms.uTime.value = elapsed;
@@ -1412,6 +1417,7 @@ export function BrainSiliconStack({
         interMat.uniforms.uHoverBoost.value = anim.hoverBoost;
         interMat.uniforms.uDelam.value = interposerDelam;
         interMat.uniforms.uDiveFade.value = diveFade;
+        interMat.uniforms.uReducedMotion.value = rmVal;
       }
       const interEdge = interposerEdgeMatRefs.current[i];
       if (interEdge) {
@@ -1450,6 +1456,7 @@ export function BrainSiliconStack({
         dieMat.uniforms.uTime.value = elapsed;
         dieMat.uniforms.uHover.value = currentHover;
         dieMat.uniforms.uDiveFade.value = diveFade;
+        dieMat.uniforms.uReducedMotion.value = rmVal;
         dieMat.depthWrite = diveFade < 0.25;
       }
       const edgeMat = dieEdgeMatRefs.current[i];
