@@ -2,14 +2,17 @@
 // Named `three` imports only. Zero dynamic PointLights.
 // Combines baked 512x512 RGB lithography masks + Sobel tangent-space normal
 // perturbation, thin-film silicon wafer iridescence, two-tone SMD/BGA metallic
-// speculars, cylindrical Fresnel organic fiber dendrites, and HDR packets.
+// speculars, hybrid 45° PCB-to-optical ribbons, machined musical step-rings,
+// comet-tailed photon solitons, and structured backplane lattice shaders.
 
 import {
   AdditiveBlending,
   Color,
   DoubleSide,
   FrontSide,
+  NormalBlending,
   Texture,
+  Vector3,
   type ShaderMaterialParameters,
 } from "three";
 import type { ResolvedThemePalette } from "./types";
@@ -257,9 +260,8 @@ export function createHbmStackShaderParams(opts: {
 }
 
 /**
- * 3. Organic Curved Fiber-Optic & Copper Dendrite Arbor Shader:
- *    • Cylindrical Fresnel glow + inward traveling action-potential pulses
- *    • Synaptic terminal boutons (`vUv.x ≈ 1.0`) emit soft warm synaptic glints
+ * 3. Hybrid 45° PCB Differential Trace + Micro-Ferrule Coupler + Smoked-Glass
+ *    Optical Fiber Ribbon Shader (`vUv.y` discriminates material sub-role).
  */
 export function createDendriteTraceShaderParams(opts: {
   accentHex: string;
@@ -278,6 +280,10 @@ export function createDendriteTraceShaderParams(opts: {
       uAccent: { value: new Color(opts.accentHex) },
       uPrimary: { value: new Color(opts.primaryHex) },
       uSurface: { value: new Color(opts.palette.surfaceColor) },
+      uStepsPerLink: { value: 8 },
+      uStepFrac: { value: 0 },
+      uStepArrival: { value: 0 },
+      uVoiceEnergy: { value: 0.8 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -302,6 +308,10 @@ export function createDendriteTraceShaderParams(opts: {
       uniform vec3 uAccent;
       uniform vec3 uPrimary;
       uniform vec3 uSurface;
+      uniform float uStepsPerLink;
+      uniform float uStepFrac;
+      uniform float uStepArrival;
+      uniform float uVoiceEnergy;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -316,21 +326,57 @@ export function createDendriteTraceShaderParams(opts: {
 
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(vec3(0.45, 0.85, 0.45));
+        float ndl = max(0.0, dot(N, L));
         float ndv = max(0.0, dot(N, V));
-        float fresnel = pow(1.0 - ndv, 1.9);
+        float spec = pow(max(0.0, dot(N, normalize(L + V))), 52.0);
+        float fresnel = pow(1.0 - ndv, 2.4);
 
-        // Synaptic pulse propagating inward along UV.x (tip -> Soma)
-        float pulse = pow(0.5 + 0.5 * sin(vUv.x * 16.0 + uTime * 4.4), 5.0);
-        float tipGlow = smoothstep(0.86, 1.0, vUv.x);
+        float gain = mix(1.12, 0.84, uIsLight) * (1.0 + uHover * 0.6 + uBurst * 0.85);
 
-        vec3 fiberColor = mix(uPrimary, uAccent, 0.62);
-        vec3 darkCore = mix(uSurface * 1.1, vec3(0.22, 0.28, 0.36), uIsLight) * 0.45;
-        float gain = mix(1.18, 0.85, uIsLight) * (1.0 + uHover * 0.72 + uBurst * 0.95);
+        // Sub-role A: 45° Metallic Copper/Gold PCB Differential Traces & Bond Wires
+        if (vUv.y < 0.30) {
+          vec3 goldCopper = mix(uPrimary, vec3(0.95, 0.76, 0.42), 0.42);
+          float tracePulse = pow(0.5 + 0.5 * sin(vUv.x * 12.0 - uTime * 3.8), 6.0) * uVoiceEnergy;
+          vec3 lit = goldCopper * (0.42 + ndl * 0.72) + vec3(1.15) * spec * 0.55;
+          lit += mix(uPrimary, uAccent, 0.35) * tracePulse * 0.38 * gain;
+          gl_FragColor = vec4(lit, 1.0);
+          return;
+        }
+
+        // Sub-role B: Machined Anodized Micro-Ferrule Optical Coupler Housing & Sleeves
+        if (vUv.y < 0.52) {
+          vec3 sleetMetal = mix(uSurface * 1.28, vec3(0.24, 0.30, 0.40), uIsLight);
+          vec3 lit = sleetMetal * (0.45 + ndl * 0.68) + vec3(0.85, 0.92, 1.0) * spec * 0.45;
+          // Optical exit aperture ring glow at outer coupler face or mid collar
+          float exitAperture = smoothstep(0.84, 0.98, vUv.x) + smoothstep(0.08, 0.0, abs(vUv.x - 0.5)) * 0.55;
+          lit += mix(uAccent, vec3(1.35), 0.35) * exitAperture * (0.35 + uStepArrival * 0.85) * gain;
+          gl_FragColor = vec4(lit, 1.0);
+          return;
+        }
+
+        // Sub-role C: Smoked-Glass Optical Fiber Ribbon + Hairline Core + Etched Musical Steps
+        float fiberCore = pow(ndv, 4.6);
+        float edgeRim = fresnel * 0.72;
+        float stepCoord = vUv.x * max(1.0, uStepsPerLink);
+        float stepCell = fract(stepCoord);
+
+        // Crisp etched step-divider ring at each musical subdivision
+        float etchedStep = smoothstep(0.88, 0.98, 1.0 - abs(stepCell - 0.5) * 2.0);
+        // Beat-quantized step-glide photon pulse moving outward (vUv.x: 0 -> 1)
+        float dPulse = abs(fract(stepCoord - uStepFrac) - 0.5);
+        float stepPulse = exp(-dPulse * dPulse * 38.0) * uVoiceEnergy;
+
+        float tipPrism = smoothstep(0.95, 1.0, vUv.x);
+        vec3 cladding = mix(uSurface * 0.78, vec3(0.18, 0.24, 0.34), uIsLight) * (0.32 + ndl * 0.35);
+        vec3 fiberTint = mix(uAccent, uPrimary, 0.25);
 
         vec3 color =
-          darkCore +
-          fiberColor * (0.28 + fresnel * 0.85 + pulse * 0.95) * gain +
-          mix(fiberColor, vec3(1.5), 0.42) * tipGlow * 0.78 * gain;
+          cladding +
+          vec3(0.85, 0.93, 1.0) * spec * 0.32 +
+          fiberTint * (fiberCore * 0.48 + edgeRim * 0.38) * gain +
+          mix(fiberTint, vec3(1.45), 0.42) * (stepPulse * 0.95 + etchedStep * 0.28) * gain +
+          mix(uAccent, vec3(1.5), 0.48) * tipPrism * (0.65 + uStepArrival * 0.65) * gain;
 
         gl_FragColor = vec4(color, 1.0);
       }
@@ -481,26 +527,32 @@ export function createSynapticHaloPointShaderParams(opts: {
 }
 
 /**
- * 6. Optical Axon Core Waveguide Shader
+ * 6. Multi-Core Optical Conduit Shader:
+ *    • "sheath": Translucent smoked-glass outer cladding with grazing Fresnel rim
+ *    • "core":   Thin high-contrast inner laser fiber filaments
  */
 export function createAxonCoreShaderParams(
-  palette: ResolvedThemePalette
+  palette: ResolvedThemePalette,
+  mode: "sheath" | "core" = "core"
 ): ShaderMaterialParameters {
+  const isSheath = mode === "sheath";
   return {
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
-    side: DoubleSide,
+    blending: isSheath ? NormalBlending : AdditiveBlending,
+    side: isSheath ? FrontSide : DoubleSide,
     uniforms: {
       uTime: { value: 0 },
       uVelocity: { value: 0 },
       uReveal: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
+      uIsSheath: { value: isSheath ? 1 : 0 },
       uPrimary: { value: new Color(palette.primary) },
       uSecondary: { value: new Color(palette.secondary) },
       uTertiary: { value: new Color(palette.tertiary) },
       uQuaternary: { value: new Color(palette.quaternary) },
       uQuinary: { value: new Color(palette.quinary) },
+      uBoard: { value: new Color(palette.boardColor) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -520,11 +572,13 @@ export function createAxonCoreShaderParams(
       uniform float uVelocity;
       uniform float uReveal;
       uniform float uIsLight;
+      uniform float uIsSheath;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
       uniform vec3 uTertiary;
       uniform vec3 uQuaternary;
       uniform vec3 uQuinary;
+      uniform vec3 uBoard;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -533,17 +587,30 @@ export function createAxonCoreShaderParams(
       void main() {
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 N = normalize(vWorldNormal);
-        float core = pow(abs(dot(N, V)), 1.2);
+        float ndv = abs(dot(N, V));
 
-        float carrier = pow(0.5 + 0.5 * sin(vUv.x * 54.0 - uTime * (4.0 + uVelocity * 3.5)), 4.0);
-        float spectrum = fract(vUv.x * 2.5 + uTime * 0.06);
+        if (uIsSheath > 0.5) {
+          float fresnel = pow(1.0 - ndv, 2.2);
+          vec3 glassDark = mix(uBoard * 0.35, vec3(0.22, 0.28, 0.38), uIsLight);
+          vec3 rimTint = mix(uQuaternary, uSecondary, 0.28);
+          vec3 col = mix(glassDark, rimTint, fresnel * 0.85) * mix(1.0, 0.82, uIsLight);
+          float alpha = clamp((0.06 + fresnel * 0.32) * mix(1.0, 0.85, uIsLight), 0.04, 0.38) * uReveal;
+          gl_FragColor = vec4(col, alpha);
+          return;
+        }
 
-        vec3 cA = mix(uQuinary, uSecondary, smoothstep(0.0, 0.35, spectrum));
-        vec3 cB = mix(uQuaternary, uPrimary, smoothstep(0.35, 0.8, spectrum));
-        vec3 axonTint = mix(cA, cB, 0.5);
+        // Crisp hairline inner optical waveguide strands
+        float core = pow(ndv, 1.4);
+        float carrier = pow(0.5 + 0.5 * sin(vUv.x * 64.0 - uTime * 3.8), 4.0);
+        float dynBoost = 1.0 + clamp(uVelocity, 0.0, 3.0) * 0.32;
+        float spectrum = fract(vUv.x * 2.5 + uTime * 0.05);
 
-        vec3 color = axonTint * (0.48 + carrier * 0.95) * mix(1.15, 0.78, uIsLight);
-        float alpha = clamp((0.18 + core * 0.28 + carrier * 0.24) * mix(1.0, 0.82, uIsLight), 0.04, 0.65) * uReveal;
+        vec3 cA = mix(uQuaternary, uPrimary, smoothstep(0.0, 0.4, spectrum));
+        vec3 cB = mix(uSecondary, uTertiary, smoothstep(0.4, 0.9, spectrum));
+        vec3 axonTint = mix(cA, cB, 0.45);
+
+        vec3 color = axonTint * (0.44 + carrier * 0.85) * dynBoost * mix(1.12, 0.78, uIsLight);
+        float alpha = clamp((0.24 + core * 0.32 + carrier * 0.24) * mix(1.0, 0.85, uIsLight), 0.08, 0.72) * uReveal;
 
         gl_FragColor = vec4(color, alpha);
       }
@@ -552,34 +619,48 @@ export function createAxonCoreShaderParams(
 }
 
 /**
- * 7. Segmented Myelin Sheath / Ferrule Shader
+ * 7. Machined Musical Step-Ring Resonator Collar Shader
+ *    • `aRingMeta`: vec4(stepFrac, voiceId [0=backbone,1=colA,2=colB], isDownbeat, accentIndex)
+ *    • `vUv.y < 0.5`: Brushed sleet-titanium / gold machined collar sleeve
+ *    • `vUv.y >= 0.5`: Emissive optical resonator groove flashing on beat arrival
  */
-export function createOpticalMyelinShaderParams(
+export function createMusicalStepRingShaderParams(
   palette: ResolvedThemePalette
 ): ShaderMaterialParameters {
   return {
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
+    side: FrontSide,
     uniforms: {
-      uTime: { value: 0 },
       uReveal: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
-      uQuaternary: { value: new Color(palette.quaternary) },
-      uSecondary: { value: new Color(palette.secondary) },
+      uVoiceGlide: { value: new Vector3(0, 0, 0) },
+      uVoiceFlash: { value: new Vector3(0, 0, 0) },
+      uSurface: { value: new Color(palette.surfaceColor) },
       uBoard: { value: new Color(palette.boardColor) },
+      uPrimary: { value: new Color(palette.primary) },
+      uSecondary: { value: new Color(palette.secondary) },
+      uTertiary: { value: new Color(palette.tertiary) },
+      uQuaternary: { value: new Color(palette.quaternary) },
+      uQuinary: { value: new Color(palette.quinary) },
     },
     vertexShader: /* glsl */ `
+      attribute vec4 aRingMeta;
+
+      varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
+      varying vec4 vRingMeta;
 
       void main() {
+        vUv = uv;
+        vRingMeta = aRingMeta;
+
         vec4 worldPos = vec4(position, 1.0);
         #ifdef USE_INSTANCING
           worldPos = instanceMatrix * worldPos;
         #endif
         worldPos = modelMatrix * worldPos;
         vWorldPos = worldPos.xyz;
+
         vec3 n = normal;
         #ifdef USE_INSTANCING
           n = mat3(instanceMatrix) * n;
@@ -589,34 +670,67 @@ export function createOpticalMyelinShaderParams(
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
+      ${GLSL_PICK_ACCENT}
+
       uniform float uReveal;
       uniform float uIsLight;
-      uniform vec3 uQuaternary;
-      uniform vec3 uSecondary;
+      uniform vec3 uVoiceGlide;
+      uniform vec3 uVoiceFlash;
+      uniform vec3 uSurface;
       uniform vec3 uBoard;
+      uniform vec3 uPrimary;
+      uniform vec3 uSecondary;
+      uniform vec3 uTertiary;
+      uniform vec3 uQuaternary;
+      uniform vec3 uQuinary;
 
+      varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
+      varying vec4 vRingMeta;
 
       void main() {
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        if (uReveal < 0.995) {
+          float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+          if (h > uReveal) discard;
+        }
+
         vec3 N = normalize(vWorldNormal);
-        float fresnel = pow(1.0 - abs(dot(N, V)), 2.2);
-        float shimmer = 0.5 + 0.5 * sin(vWorldPos.z * 2.2 - uTime * 2.4);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(vec3(0.42, 0.88, 0.45));
+        float ndl = max(0.0, dot(N, L));
+        float spec = pow(max(0.0, dot(N, normalize(L + V))), 48.0);
 
-        vec3 baseTint = mix(uBoard, mix(uQuaternary, uSecondary, shimmer), 0.55);
-        vec3 color = baseTint * (0.35 + fresnel * 1.15) * mix(1.0, 0.72, uIsLight);
-        float alpha = clamp((0.12 + fresnel * 0.38) * mix(1.0, 0.85, uIsLight), 0.05, 0.52) * uReveal;
+        float voiceId = vRingMeta.y;
+        float isDownbeat = vRingMeta.z;
+        vec3 accent = pickAccent(vRingMeta.w, uPrimary, uSecondary, uTertiary, uQuaternary, uQuinary);
 
-        gl_FragColor = vec4(color, alpha);
+        float flash = uVoiceFlash.x;
+        if (voiceId > 0.5 && voiceId < 1.5) flash = uVoiceFlash.y;
+        else if (voiceId >= 1.5) flash = uVoiceFlash.z;
+
+        // Downbeat rings glow extra brightly on bar onset; inner subdivision rings respond to arrival flash
+        float ringGlow = mix(0.28 + flash * 0.72, 0.55 + flash * 0.95, isDownbeat);
+
+        vec3 sleetCollar = mix(uSurface * 1.45, vec3(0.28, 0.34, 0.44), uIsLight);
+        vec3 goldCollar = mix(uPrimary * 0.85, vec3(0.88, 0.72, 0.38), 0.35);
+        vec3 bodyMat = mix(sleetCollar, goldCollar, isDownbeat * 0.55);
+
+        vec3 litBody = bodyMat * (0.44 + ndl * 0.72) + vec3(0.95) * spec * 0.5;
+        float isBand = step(0.5, vUv.y);
+        vec3 bandColor = mix(accent, vec3(1.45), 0.32) * ringGlow * mix(1.08, 0.78, uIsLight);
+
+        vec3 finalCol = mix(litBody, litBody * 0.35 + bandColor, isBand);
+        gl_FragColor = vec4(finalCol, 1.0);
       }
     `,
   };
 }
 
 /**
- * 8. HDR Action-Potential Soliton Packet Shader
+ * 8. Comet-Tailed Velocity-Scaled Photon Soliton Shader
+ *    • `vUv.y` (`vAlong`): 0 = tapered comet wake, 1 = focused photonic nose
+ *    • `aNoteVelocity`: 0 = musical rest (discarded), 0.4..1.0 = dynamic intensity
  */
 export function createActionPotentialPacketShaderParams(
   palette: ResolvedThemePalette
@@ -626,8 +740,6 @@ export function createActionPotentialPacketShaderParams(
     depthWrite: false,
     blending: AdditiveBlending,
     uniforms: {
-      uTime: { value: 0 },
-      uVelocity: { value: 0 },
       uBurstBoost: { value: 0 },
       uBurstRegion: { value: -1 },
       uReveal: { value: 0 },
@@ -641,24 +753,41 @@ export function createActionPotentialPacketShaderParams(
     vertexShader: /* glsl */ `
       attribute float aAccentIndex;
       attribute float aRegionIndex;
+      attribute float aNoteVelocity;
 
       uniform float uBurstBoost;
       uniform float uBurstRegion;
 
       varying float vAccentIndex;
       varying float vBoost;
+      varying float vAlong;
+      varying float vVelocity;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
 
       void main() {
         vAccentIndex = aAccentIndex;
-        float regionMatch = 1.0 - step(0.3, abs(aRegionIndex - uBurstRegion));
-        vBoost = 1.0 + uBurstBoost * (0.45 + 0.9 * regionMatch);
+        vAlong = uv.y;
+        vVelocity = aNoteVelocity;
 
-        vec3 scaled = position * (1.0 + uBurstBoost * 0.55 * regionMatch);
+        float regionMatch = 1.0 - step(0.3, abs(aRegionIndex - uBurstRegion));
+        vBoost = 1.0 + uBurstBoost * (0.4 + 0.85 * regionMatch);
+
+        float scaleMul = aNoteVelocity > 0.01 ? (1.0 + uBurstBoost * 0.4 * regionMatch) : 0.0;
+        vec3 scaled = position * scaleMul;
         vec4 worldPos = vec4(scaled, 1.0);
         #ifdef USE_INSTANCING
           worldPos = instanceMatrix * worldPos;
         #endif
-        gl_Position = projectionMatrix * modelViewMatrix * worldPos;
+        worldPos = modelMatrix * worldPos;
+        vWorldPos = worldPos.xyz;
+
+        vec3 n = normal;
+        #ifdef USE_INSTANCING
+          n = mat3(instanceMatrix) * n;
+        #endif
+        vWorldNormal = normalize(mat3(modelMatrix) * n);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -674,12 +803,157 @@ export function createActionPotentialPacketShaderParams(
 
       varying float vAccentIndex;
       varying float vBoost;
+      varying float vAlong;
+      varying float vVelocity;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
 
       void main() {
+        if (vVelocity < 0.02) discard;
+
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 N = normalize(vWorldNormal);
+        float centerCore = pow(max(0.0, abs(dot(N, V))), 1.25);
+
+        // Smooth plasma comet wake toward tail (vAlong -> 0) + crisp jewel hotspot at nose (vAlong -> 1)
+        float wake = pow(clamp(vAlong, 0.0, 1.0), 1.65);
+        float noseHotspot = smoothstep(0.66, 0.96, vAlong) * smoothstep(1.0, 0.9, vAlong);
+
         vec3 accent = pickAccent(vAccentIndex, uPrimary, uSecondary, uTertiary, uQuaternary, uQuinary);
-        vec3 hdr = mix(accent * 1.45, vec3(1.85), 0.45) * vBoost;
-        vec3 finalColor = mix(hdr, hdr * 0.72, uIsLight);
-        gl_FragColor = vec4(finalColor, mix(0.95, 0.85, uIsLight) * uReveal);
+        // Ghost notes stay rich in pure accent (< 1.05 bloom threshold); accented downbeats sparkle in HDR
+        float hdrPeak = mix(0.86, 1.48, smoothstep(0.6, 1.0, vVelocity)) * vBoost;
+        vec3 col = mix(accent * 1.15, vec3(1.65), noseHotspot * 0.58 * vVelocity) * hdrPeak;
+        vec3 finalColor = mix(col, col * 0.72, uIsLight);
+
+        float alpha = clamp((wake * 0.75 + noseHotspot * 0.45) * (0.45 + 0.55 * centerCore) * vVelocity, 0.0, 0.96);
+        gl_FragColor = vec4(finalColor, alpha * mix(0.95, 0.85, uIsLight) * uReveal);
+      }
+    `,
+  };
+}
+
+/**
+ * 9. Structured 3D Backplane Circuit Lattice Line Shader (45°/90° Orthogonal Traces)
+ */
+export function createBackplaneLatticeShaderParams(
+  palette: ResolvedThemePalette
+): ShaderMaterialParameters {
+  return {
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uBarPos: { value: 0 },
+      uReveal: { value: 0 },
+      uIsLight: { value: palette.isLight ? 1 : 0 },
+      uPrimary: { value: new Color(palette.primary) },
+      uSecondary: { value: new Color(palette.secondary) },
+      uQuaternary: { value: new Color(palette.quaternary) },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aTraceProgress;
+
+      varying float vTraceProgress;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vTraceProgress = aTraceProgress;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uBarPos;
+      uniform float uReveal;
+      uniform float uIsLight;
+      uniform vec3 uPrimary;
+      uniform vec3 uSecondary;
+      uniform vec3 uQuaternary;
+
+      varying float vTraceProgress;
+      varying vec3 vWorldPos;
+
+      void main() {
+        float camDist = length(cameraPosition - vWorldPos);
+        float distFade = smoothstep(8.2, 2.2, camDist);
+        float radialFade = smoothstep(4.9, 1.4, length(vWorldPos.xz - vec2(0.0, 1.1)));
+
+        // Subtle bar-locked harmonic pulse running along structured backplane tracks
+        float wave = pow(0.5 + 0.5 * sin(vTraceProgress * 12.566 - uBarPos * 6.28318), 6.0);
+        vec3 baseTint = mix(uQuaternary, uSecondary, 0.32);
+        vec3 col = mix(baseTint, mix(uSecondary, uPrimary, 0.35), wave * 0.65) * mix(1.0, 0.72, uIsLight);
+
+        float alpha = (0.09 + wave * 0.14) * distFade * radialFade * uReveal * mix(1.0, 0.85, uIsLight);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  };
+}
+
+/**
+ * 10. Circular Annular SDF Micro-Via Point-Sprite Shader (Zero Square Pixels)
+ */
+export function createBackplaneViaPointShaderParams(
+  palette: ResolvedThemePalette
+): ShaderMaterialParameters {
+  return {
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uBarPos: { value: 0 },
+      uReveal: { value: 0 },
+      uPixelRatio: { value: 1.5 },
+      uIsLight: { value: palette.isLight ? 1 : 0 },
+      uQuaternary: { value: new Color(palette.quaternary) },
+      uSecondary: { value: new Color(palette.secondary) },
+      uPrimary: { value: new Color(palette.primary) },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aViaPhase;
+
+      uniform float uPixelRatio;
+
+      varying float vViaPhase;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vViaPhase = aViaPhase;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mv = viewMatrix * worldPos;
+        gl_PointSize = clamp((19.0 * uPixelRatio) / max(1.0, -mv.z), 2.5, 9.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uBarPos;
+      uniform float uReveal;
+      uniform float uIsLight;
+      uniform vec3 uQuaternary;
+      uniform vec3 uSecondary;
+      uniform vec3 uPrimary;
+
+      varying float vViaPhase;
+      varying vec3 vWorldPos;
+
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+
+        // Crisp circular annular via ring + pinpoint inner copper dot
+        float outerRing = smoothstep(0.5, 0.4, d) * smoothstep(0.22, 0.3, d);
+        float centerPad = smoothstep(0.16, 0.06, d);
+        float shape = max(outerRing * 0.85, centerPad);
+
+        float camDist = length(cameraPosition - vWorldPos);
+        float distFade = smoothstep(7.8, 2.0, camDist);
+        float pulse = 0.65 + 0.35 * sin(uBarPos * 6.28318 + vViaPhase * 6.28318);
+
+        vec3 col = mix(uQuaternary, mix(uSecondary, uPrimary, vViaPhase * 0.5), 0.45) * mix(1.05, 0.75, uIsLight);
+        float alpha = shape * pulse * distFade * 0.42 * uReveal;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   };

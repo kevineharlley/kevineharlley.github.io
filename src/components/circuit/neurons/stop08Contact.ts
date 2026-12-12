@@ -6,8 +6,8 @@ import {
   createBgaBallPerimeter,
   createChamferedPackage,
   createCylindricalPart,
+  createHybridSiliconInterconnect,
   createLocalSynapticHalo,
-  createOrganicDendriteArbor,
   createSkivedFinArray,
   createSmdCapacitorRing,
   mergePartsWithUV,
@@ -56,15 +56,15 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   }
   const memoryGeo = mergePartsWithUV(opticsParts);
 
-  // 3. Braided Multi-Strand Curved Fiber-Optic Spinal Uplink + Radial Dendrites
-  const radialArbor = createOrganicDendriteArbor({
-    roots: 8,
-    innerR: 0.44,
-    outerR: 0.94,
-    baseY: -0.03,
+  // 3. Coaxial Multi-Strand Fiber-Optic Spinal Uplink + Hybrid Peripheral Bus
+  const radialArbor = createHybridSiliconInterconnect({
+    ports: 6,
+    innerR: 0.42,
+    outerR: 0.92,
+    baseY: -0.026,
     seedOffset: 808,
-    trunkRadius: 0.022,
-    spreadY: 0.14,
+    strandsPerPort: 2,
+    spreadY: 0.1,
   });
 
   const trunkStrands = [radialArbor];
@@ -75,15 +75,17 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     const curve = new CatmullRomCurve3(
       [
         new Vector3(ox, -0.04, 0.06 + oz),
-        new Vector3(ox * 1.35 + Math.sin(angle) * 0.04, -0.34, 0.16 + oz),
-        new Vector3(ox * 1.1, -0.68, 0.28 + oz * 0.8),
-        new Vector3(ox * 0.9, -0.98, 0.34 + oz * 0.6),
+        new Vector3(ox * 1.25 + Math.sin(angle) * 0.025, -0.34, 0.16 + oz),
+        new Vector3(ox * 1.05, -0.68, 0.28 + oz * 0.8),
+        new Vector3(ox * 0.85, -0.98, 0.34 + oz * 0.6),
       ],
       false,
       "centripetal",
       0.5
     );
-    trunkStrands.push(buildTaperedTube(curve, 16, 8, 0.026, 0.014, 0.0, 1.0));
+    trunkStrands.push(
+      buildTaperedTube(curve, 28, 12, 0.011, 0.0055, 0.0, 1.0, 0.58, 0.96)
+    );
   }
   const dendriteGeo = mergePartsWithUV(trunkStrands);
 

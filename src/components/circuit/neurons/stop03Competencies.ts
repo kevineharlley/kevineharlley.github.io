@@ -5,8 +5,8 @@ import {
   createBgaBallPerimeter,
   createChamferedPackage,
   createCylindricalPart,
+  createHybridSiliconInterconnect,
   createLocalSynapticHalo,
-  createOrganicDendriteArbor,
   createSmdCapacitorRing,
   mergePartsWithUV,
   type BuiltStopNeuronData,
@@ -113,14 +113,15 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   }
   const memoryGeo = mergePartsWithUV(bridgeParts);
 
-  const dendriteGeo = createOrganicDendriteArbor({
-    roots: 10,
-    innerR: 0.54,
-    outerR: 1.12,
-    baseY: -0.035,
+  const dendriteGeo = createHybridSiliconInterconnect({
+    ports: 8,
+    innerR: 0.52,
+    outerR: 1.08,
+    baseY: -0.028,
     seedOffset: 303,
-    trunkRadius: 0.023,
-    spreadY: 0.15,
+    strandsPerPort: 2,
+    spreadY: 0.11,
+    rotationOffset: Math.PI / 8,
   });
 
   const smdMatrices = createSmdCapacitorRing(0.47, 0.47, -0.005, 8, 8, 2);

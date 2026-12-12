@@ -7,6 +7,11 @@ export { projectDomainFilters, projects, type Project, type ProjectDomain } from
 export { education } from "./education";
 export { awards } from "./awards";
 export {
+  DEFAULT_SYMPHONY_ID,
+  SYMPHONY_PRESET_BY_ID,
+  SYMPHONY_PRESETS,
+} from "./symphonies";
+export {
   aboutContent,
   BRAIN_REGION_BY_ID,
   BRAIN_REGION_BY_SECTION,

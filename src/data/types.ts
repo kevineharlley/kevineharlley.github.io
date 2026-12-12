@@ -266,3 +266,48 @@ export interface Project {
   linkText?: string;
   accent: Accent;
 }
+
+export type SymphonyPresetId =
+  | "beethoven-5"
+  | "bach-brandenburg-3"
+  | "dvorak-9"
+  | "poly-3-4-5"
+  | "bell-12-8"
+  | "euclidean-5-8-7-12";
+
+export type HardwareVoiceTier = "backbone" | "collateralA" | "collateralB" | "dendrite";
+
+export interface MusicalNoteStep {
+  /** 0 = musical rest (empty dark gap on linkage); 0.35..1.0 = pulse size & HDR intensity */
+  velocity: number;
+  /** MIDI note number for optional Web Audio synthesis */
+  midi: number;
+  /** 0.25..1.8 relative sustain / soliton tail length multiplier */
+  gate: number;
+}
+
+export interface VoiceSequenceSpec {
+  /** Physical step-rings etched per linkage segment for this voice */
+  stepsPerLink: number;
+  /** Musical step ticks per bar cycle */
+  subdivisionsPerBar: number;
+  /** Repeating multi-bar or single-bar note/rest sequence */
+  pattern: readonly MusicalNoteStep[];
+}
+
+export interface SymphonyPreset {
+  id: SymphonyPresetId;
+  category: "symphony" | "polyrhythm";
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  meterBadge: string;
+  baseBpm: number;
+  beatsPerBar: number;
+  accent: Accent;
+  /** Harmonic frequency multipliers locking EegHorizonWave to the active score */
+  eegHarmonics: readonly [number, number, number];
+  /** Chord tones (MIDI) triggered on beat-quantized 3D chip click flourishes */
+  flourishChordMidi: readonly number[];
+  voices: Record<HardwareVoiceTier, VoiceSequenceSpec>;
+}

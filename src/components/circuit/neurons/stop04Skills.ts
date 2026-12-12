@@ -4,8 +4,8 @@ import {
   createArchedJumpers,
   createBgaBallPerimeter,
   createChamferedPackage,
+  createHybridSiliconInterconnect,
   createLocalSynapticHalo,
-  createOrganicDendriteArbor,
   createSkivedFinArray,
   createSmdCapacitorRing,
   mergePartsWithUV,
@@ -90,15 +90,15 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   memParts.push(...createArchedJumpers(serdesArcs));
   const memoryGeo = mergePartsWithUV(memParts);
 
-  // 3. Fine Oscillatory Curved Dendritic Arbor
-  const dendriteGeo = createOrganicDendriteArbor({
-    roots: 12,
-    innerR: 0.52,
-    outerR: 1.08,
-    baseY: -0.035,
+  // 3. Hybrid 45° SerDes PCB-to-Optical Interconnect Bus
+  const dendriteGeo = createHybridSiliconInterconnect({
+    ports: 8,
+    innerR: 0.5,
+    outerR: 1.06,
+    baseY: -0.028,
     seedOffset: 404,
-    trunkRadius: 0.022,
-    spreadY: 0.15,
+    strandsPerPort: 3,
+    spreadY: 0.11,
   });
 
   const smdMatrices = createSmdCapacitorRing(0.39, 0.42, -0.006, 8, 5, 2);

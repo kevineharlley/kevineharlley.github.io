@@ -6,8 +6,8 @@ import {
   createBgaBallPerimeter,
   createChamferedPackage,
   createCylindricalPart,
+  createHybridSiliconInterconnect,
   createLocalSynapticHalo,
-  createOrganicDendriteArbor,
   createPrecisionTorus,
   createSmdCapacitorRing,
   mergePartsWithUV,
@@ -72,15 +72,16 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   );
   const memoryGeo = mergePartsWithUV(memoryParts);
 
-  // 3. Organic Curved Optical Waveguide Dendrites
-  const dendriteGeo = createOrganicDendriteArbor({
-    roots: 10,
+  // 3. Hybrid 45° PCB Differential Traces + Edge Couplers + Slender Optical Ribbons
+  const dendriteGeo = createHybridSiliconInterconnect({
+    ports: 8,
     innerR: 0.5,
-    outerR: 1.08,
-    baseY: -0.03,
+    outerR: 1.06,
+    baseY: -0.026,
     seedOffset: 101,
-    trunkRadius: 0.024,
-    spreadY: 0.16,
+    strandsPerPort: 3,
+    spreadY: 0.11,
+    rotationOffset: Math.PI / 8,
   });
 
   const smdMatrices = createSmdCapacitorRing(0.36, 0.36, -0.004, 5, 5, 2);

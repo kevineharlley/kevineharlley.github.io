@@ -4,6 +4,8 @@
 // Named `three` imports only. Zero dynamic PointLights; 100% React 19 Compiler
 // safe. Loads ZERO interior stop chunks or neuron textures at scrollY = 0, then
 // dynamically imports stop01..stop08 + lazy WebP die-shot maps as scroll approaches.
+// Drives multi-core optical conduits, machined step-rings, photon solitons, and
+// chip fiber ribbons directly from the phase-continuous Symphony & Polyrhythm clock.
 
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { damp } from "maath/easing";
@@ -14,12 +16,9 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
-  LineBasicMaterial,
   LinearSRGBColorSpace,
   Matrix4,
   MeshBasicMaterial,
-  OctahedronGeometry,
-  PointsMaterial,
   Quaternion,
   ShaderMaterial,
   SphereGeometry,
@@ -28,6 +27,7 @@ import {
   Vector3,
 } from "three";
 import { BRAIN_REGION_BY_ID, BRAIN_REGIONS } from "@/data/profile";
+import { SYMPHONY_PRESET_BY_ID } from "@/data/symphonies";
 import type {
   BrainRegionId,
   NeuralPartRole,
@@ -42,20 +42,33 @@ import {
   type InspectedSchematicPart,
   type PulseBurstPayload,
 } from "@/lib/brainDiveStore";
+import { triggerQuantizedChipFlourish } from "@/lib/symphonyAudio";
+import { sampleSymphonyClock, useSymphonyUi } from "@/lib/symphonyStore";
 import {
   getThemePaletteSnapshot,
   subscribeThemePalette,
 } from "@/lib/themeMotionStore";
 import { createPlaceholderTexture } from "./brainShaders";
-import type { BuiltStopNeuronData } from "./neurons/neuronParts";
-import { buildBrainAxonNetwork } from "./neurons/splinePath";
+import {
+  createPhotonSolitonGeometry,
+  type BuiltStopNeuronData,
+} from "./neurons/neuronParts";
+import {
+  MAX_PACKET_SLOTS,
+  MAX_STEP_RINGS,
+  buildBrainAxonNetwork,
+  populateMusicalLinkageLayout,
+  type MusicalPacketSlot,
+} from "./neurons/splinePath";
 import {
   createActionPotentialPacketShaderParams,
   createAxonCoreShaderParams,
+  createBackplaneLatticeShaderParams,
+  createBackplaneViaPointShaderParams,
   createDendriteTraceShaderParams,
   createHbmStackShaderParams,
   createMicroHardwareShaderParams,
-  createOpticalMyelinShaderParams,
+  createMusicalStepRingShaderParams,
   createSiliconSomaShaderParams,
   createSynapticHaloPointShaderParams,
 } from "./neuronShaders";
@@ -301,7 +314,7 @@ function StopNeuronAssembly({
     invalidate();
   }, [bundle.regionId, bundle.regionIdx, invalidate, onBurstFired, pulseBurst]);
 
-  // Per-frame proximity culling + smooth node reveal + uniform ticks
+  // Per-frame proximity culling + smooth node reveal + musical dendrite uniform ticks
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
     const elapsed = reducedMotion ? 1.8 : state.clock.elapsedTime;
@@ -352,6 +365,8 @@ function StopNeuronAssembly({
       dive.activeRegionIndex === bundle.regionIdx || previewStop === bundle.stopIndex
         ? 1
         : 0;
+    const clock = sampleSymphonyClock();
+    const dVoice = clock.voices.dendrite;
 
     if (somaMatRef.current) {
       const u = somaMatRef.current.uniforms;
@@ -377,6 +392,13 @@ function StopNeuronAssembly({
       u.uBurst.value = anim.burst;
       u.uReveal.value = globalReveal;
       u.uNodeReveal.value = anim.nodeReveal;
+      u.uStepsPerLink.value = dVoice.stepsPerLink;
+      u.uStepFrac.value = reducedMotion ? 0.5 : dVoice.glideT;
+      u.uStepArrival.value = reducedMotion ? 0.25 : dVoice.arrivalFlash;
+      u.uVoiceEnergy.value =
+        dVoice.currentNote.velocity > 0.01
+          ? 0.45 + 0.55 * dVoice.currentNote.velocity
+          : 0.22;
     }
     if (smdMatRef.current) {
       smdMatRef.current.uniforms.uReveal.value = globalReveal;
@@ -519,19 +541,22 @@ export function SiliconNeuronNetwork({
   const { gl, invalidate } = useThree();
 
   const rootNetworkGroupRef = useRef<Group>(null);
-  const primaryAxonMatRef = useRef<ShaderMaterial>(null);
-  const collateralMatRefs = useRef<(ShaderMaterial | null)[]>([]);
-  const myelinMatRef = useRef<ShaderMaterial>(null);
+  const primarySheathMatRef = useRef<ShaderMaterial>(null);
+  const primaryCoreMatRef = useRef<ShaderMaterial>(null);
+  const collateralSheathMatRefs = useRef<(ShaderMaterial | null)[]>([]);
+  const collateralCoreMatRefs = useRef<(ShaderMaterial | null)[]>([]);
+  const stepRingMatRef = useRef<ShaderMaterial>(null);
   const packetMatRef = useRef<ShaderMaterial>(null);
-  const ambientPointsMatRef = useRef<PointsMaterial>(null);
-  const ambientLinesMatRef = useRef<LineBasicMaterial>(null);
+  const backplaneLinesMatRef = useRef<ShaderMaterial>(null);
+  const backplaneViaMatRef = useRef<ShaderMaterial>(null);
   const beaconMatRef = useRef<MeshBasicMaterial>(null);
 
-  const myelinInstRef = useRef<InstancedMesh>(null);
+  const stepRingInstRef = useRef<InstancedMesh>(null);
   const packetInstRef = useRef<InstancedMesh>(null);
   const beaconInstRef = useRef<InstancedMesh>(null);
 
   const { inspectedPart, pulseBurst } = useBrainDiveUi();
+  const { presetId } = useSymphonyUi();
 
   const previewRegionRef = useRef<BrainRegionId | null>(previewRegionId);
   const inspectedPartRef = useRef<InspectedSchematicPart | null>(inspectedPart);
@@ -545,6 +570,12 @@ export function SiliconNeuronNetwork({
     reveal: 0,
     axonInspectBoost: 0,
   });
+
+  const activeSlotsRef = useRef<MusicalPacketSlot[]>([]);
+  const activeSlotCountRef = useRef(0);
+  const ringMatrixScratchRef = useRef<Float32Array>(
+    new Float32Array(MAX_STEP_RINGS * 16)
+  );
 
   const [loadedBundles, setLoadedBundles] = useState<(LoadedStopBundle | null)[]>(
     () => Array(BRAIN_REGIONS.length).fill(null)
@@ -586,30 +617,41 @@ export function SiliconNeuronNetwork({
     const initialPalette = getThemePaletteSnapshot();
     const axonNetwork = buildBrainAxonNetwork(isMobile);
 
-    const primaryAxonShader = createAxonCoreShaderParams(initialPalette);
-    const collateralShaders = axonNetwork.collateralAxons.map(() =>
-      createAxonCoreShaderParams(initialPalette)
+    // Pre-allocate step-ring geometry + instanced buffer (`MAX_STEP_RINGS = 256`)
+    const stepRingGeo = axonNetwork.stepRingGeo;
+    stepRingGeo.setAttribute(
+      "aRingMeta",
+      new InstancedBufferAttribute(new Float32Array(MAX_STEP_RINGS * 4), 4)
     );
-    const myelinShader = createOpticalMyelinShaderParams(initialPalette);
 
-    const packetGeo = new OctahedronGeometry(0.036, 0);
-    packetGeo.scale(0.8, 2.2, 0.8);
-    const packetCount = axonNetwork.packetPaths.length;
-    const pktAccents = new Float32Array(packetCount);
-    const pktRegions = new Float32Array(packetCount);
-    for (let i = 0; i < packetCount; i++) {
-      pktAccents[i] = axonNetwork.packetPaths[i].accentIndex;
-      pktRegions[i] = axonNetwork.packetPaths[i].regionIndex;
-    }
+    // Pre-allocate sleek comet-tailed photon soliton geometry (`MAX_PACKET_SLOTS = 256`)
+    const packetGeo = createPhotonSolitonGeometry();
     packetGeo.setAttribute(
       "aAccentIndex",
-      new InstancedBufferAttribute(pktAccents, 1)
+      new InstancedBufferAttribute(new Float32Array(MAX_PACKET_SLOTS), 1)
     );
     packetGeo.setAttribute(
       "aRegionIndex",
-      new InstancedBufferAttribute(pktRegions, 1)
+      new InstancedBufferAttribute(new Float32Array(MAX_PACKET_SLOTS), 1)
     );
+    packetGeo.setAttribute(
+      "aNoteVelocity",
+      new InstancedBufferAttribute(new Float32Array(MAX_PACKET_SLOTS), 1)
+    );
+
+    const primarySheathShader = createAxonCoreShaderParams(initialPalette, "sheath");
+    const primaryCoreShader = createAxonCoreShaderParams(initialPalette, "core");
+    const collateralSheathShaders = axonNetwork.collateralAxons.map(() =>
+      createAxonCoreShaderParams(initialPalette, "sheath")
+    );
+    const collateralCoreShaders = axonNetwork.collateralAxons.map(() =>
+      createAxonCoreShaderParams(initialPalette, "core")
+    );
+
+    const stepRingShader = createMusicalStepRingShaderParams(initialPalette);
     const packetShader = createActionPotentialPacketShaderParams(initialPalette);
+    const backplaneLinesShader = createBackplaneLatticeShaderParams(initialPalette);
+    const backplaneViaShader = createBackplaneViaPointShaderParams(initialPalette);
 
     const sharedSmdGeo = new BoxGeometry(0.024, 0.012, 0.014);
     const sharedBgaGeo = new SphereGeometry(0.012, 10, 8);
@@ -617,21 +659,23 @@ export function SiliconNeuronNetwork({
 
     return {
       initialQuaternaryHex: initialPalette.quaternary,
-      initialSecondaryHex: initialPalette.secondary,
-      initialQuinaryHex: initialPalette.quinary,
       axonNetwork,
-      primaryAxonShader,
-      collateralShaders,
-      myelinShader,
+      primarySheathShader,
+      primaryCoreShader,
+      collateralSheathShaders,
+      collateralCoreShaders,
+      stepRingShader,
       packetGeo,
       packetShader,
+      backplaneLinesShader,
+      backplaneViaShader,
       sharedSmdGeo,
       sharedBgaGeo,
       beaconGeo,
     };
   }, [isMobile]);
 
-  // Progressive Scroll-Horizon Streamer (0 interior stops fetched at scrollY = 0!)
+  // Progressive Scroll-Horizon Streamer (0 interior stops fetched at scrollY = 0)
   useEffect(() => {
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
@@ -771,30 +815,100 @@ export function SiliconNeuronNetwork({
     };
   }, [gl, invalidate]);
 
+  // Re-quantize physical step-rings & packet slot layout whenever score preset changes
   useEffect(() => {
-    const myelinMesh = myelinInstRef.current;
-    if (myelinMesh) {
-      const transforms = networkSpecs.axonNetwork.myelinTransforms;
-      for (let i = 0; i < transforms.length; i++) {
-        myelinMesh.setMatrixAt(i, transforms[i]);
+    const preset = SYMPHONY_PRESET_BY_ID[presetId];
+    const slots = activeSlotsRef.current;
+    const ringMesh = stepRingInstRef.current;
+    const ringMetaAttr = ringMesh
+      ? (ringMesh.geometry.getAttribute("aRingMeta") as InstancedBufferAttribute | undefined)
+      : undefined;
+    const ringMetaArr = ringMetaAttr
+      ? (ringMetaAttr.array as Float32Array)
+      : new Float32Array(MAX_STEP_RINGS * 4);
+
+    const { ringCount, slotCount } = populateMusicalLinkageLayout(
+      networkSpecs.axonNetwork,
+      preset,
+      ringMatrixScratchRef.current,
+      ringMetaArr,
+      slots
+    );
+    activeSlotCountRef.current = slotCount;
+
+    if (ringMesh) {
+      ringMesh.count = ringCount;
+      ringMesh.instanceMatrix.array.set(ringMatrixScratchRef.current);
+      ringMesh.instanceMatrix.needsUpdate = true;
+      if (ringMetaAttr) {
+        ringMetaAttr.needsUpdate = true;
       }
-      myelinMesh.instanceMatrix.needsUpdate = true;
     }
 
     const packetMesh = packetInstRef.current;
     if (packetMesh) {
-      const paths = networkSpecs.axonNetwork.packetPaths;
-      for (let i = 0; i < paths.length; i++) {
-        const p = paths[i];
-        p.curve.getPointAt(p.phase, TMP_POS);
-        p.curve.getTangentAt(p.phase, TMP_TANGENT).normalize();
-        TMP_QUAT.setFromUnitVectors(AXIS_Y, TMP_TANGENT);
-        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+      packetMesh.count = slotCount;
+      const accentAttr = packetMesh.geometry.getAttribute(
+        "aAccentIndex"
+      ) as InstancedBufferAttribute;
+      const regionAttr = packetMesh.geometry.getAttribute(
+        "aRegionIndex"
+      ) as InstancedBufferAttribute;
+      const velocityAttr = packetMesh.geometry.getAttribute(
+        "aNoteVelocity"
+      ) as InstancedBufferAttribute;
+      const accentArr = accentAttr.array as Float32Array;
+      const regionArr = regionAttr.array as Float32Array;
+      const velArr = velocityAttr.array as Float32Array;
+
+      const clock = sampleSymphonyClock();
+      for (let i = 0; i < slotCount; i++) {
+        const slot = slots[i];
+        accentArr[i] = slot.accentIndex;
+        regionArr[i] = slot.regionIndex;
+
+        const voice = clock.voices[slot.voiceTier];
+        const pat = voice.pattern;
+        const patIdx =
+          (((voice.tickInt - slot.stepIndex) % pat.length) + pat.length) %
+          pat.length;
+        const note = pat[patIdx];
+        const vel = note ? note.velocity : 0;
+        velArr[i] = vel;
+
+        if (vel <= 0.01) {
+          TMP_SCALE.set(0, 0, 0);
+          TMP_MAT.compose(TMP_POS.set(0, 0, 0), TMP_QUAT.identity(), TMP_SCALE);
+        } else {
+          const u = Math.max(
+            0,
+            Math.min(
+              1,
+              slot.uStart +
+                ((slot.stepIndex + 0.5) / slot.stepsPerLink) *
+                  (slot.uEnd - slot.uStart)
+            )
+          );
+          slot.curve.getPointAt(u, TMP_POS);
+          slot.curve.getTangentAt(u, TMP_TANGENT).normalize();
+          TMP_QUAT.setFromUnitVectors(AXIS_Y, TMP_TANGENT);
+          const radScale = 0.78 + 0.42 * vel;
+          const lenScale = 0.72 + 0.52 * Math.min(1.7, note.gate);
+          TMP_SCALE.set(radScale, lenScale, radScale);
+          TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+        }
         packetMesh.setMatrixAt(i, TMP_MAT);
       }
+      accentAttr.needsUpdate = true;
+      regionAttr.needsUpdate = true;
+      velocityAttr.needsUpdate = true;
       packetMesh.instanceMatrix.needsUpdate = true;
     }
 
+    invalidate();
+  }, [invalidate, networkSpecs, presetId]);
+
+  useEffect(() => {
     const beaconMesh = beaconInstRef.current;
     if (beaconMesh) {
       const bMats = networkSpecs.axonNetwork.beaconMatrices;
@@ -803,7 +917,6 @@ export function SiliconNeuronNetwork({
       }
       beaconMesh.instanceMatrix.needsUpdate = true;
     }
-
     invalidate();
   }, [invalidate, networkSpecs]);
 
@@ -811,10 +924,12 @@ export function SiliconNeuronNetwork({
     return () => {
       document.body.style.cursor = "";
       networkSpecs.axonNetwork.primaryAxonTube.dispose();
+      networkSpecs.axonNetwork.primaryInnerCoresGeo.dispose();
       for (const col of networkSpecs.axonNetwork.collateralAxons) {
         col.tubeGeo.dispose();
+        col.innerCoreGeo.dispose();
       }
-      networkSpecs.axonNetwork.myelinGeo.dispose();
+      networkSpecs.axonNetwork.stepRingGeo.dispose();
       networkSpecs.axonNetwork.ambientNodesGeo.dispose();
       networkSpecs.axonNetwork.ambientLinesGeo.dispose();
       networkSpecs.packetGeo.dispose();
@@ -825,53 +940,67 @@ export function SiliconNeuronNetwork({
   }, [networkSpecs]);
 
   useEffect(() => {
+    const syncAxonMatPalette = (mat: ShaderMaterial | null, p: ResolvedThemePalette) => {
+      if (!mat) return;
+      const u = mat.uniforms;
+      u.uIsLight.value = p.isLight ? 1 : 0;
+      u.uPrimary.value.set(p.primary);
+      u.uSecondary.value.set(p.secondary);
+      u.uTertiary.value.set(p.tertiary);
+      u.uQuaternary.value.set(p.quaternary);
+      u.uQuinary.value.set(p.quinary);
+      u.uBoard.value.set(p.boardColor);
+    };
+
     const syncPalette = () => {
       const p = getThemePaletteSnapshot();
       const isLightVal = p.isLight ? 1 : 0;
 
-      const primaryAxon = primaryAxonMatRef.current;
-      if (primaryAxon) {
-        primaryAxon.uniforms.uIsLight.value = isLightVal;
-        primaryAxon.uniforms.uPrimary.value.set(p.primary);
-        primaryAxon.uniforms.uSecondary.value.set(p.secondary);
-        primaryAxon.uniforms.uTertiary.value.set(p.tertiary);
-        primaryAxon.uniforms.uQuaternary.value.set(p.quaternary);
-        primaryAxon.uniforms.uQuinary.value.set(p.quinary);
+      syncAxonMatPalette(primarySheathMatRef.current, p);
+      syncAxonMatPalette(primaryCoreMatRef.current, p);
+      for (let i = 0; i < collateralSheathMatRefs.current.length; i++) {
+        syncAxonMatPalette(collateralSheathMatRefs.current[i], p);
+        syncAxonMatPalette(collateralCoreMatRefs.current[i], p);
       }
 
-      for (let i = 0; i < collateralMatRefs.current.length; i++) {
-        const colMat = collateralMatRefs.current[i];
-        if (!colMat) continue;
-        colMat.uniforms.uIsLight.value = isLightVal;
-        colMat.uniforms.uPrimary.value.set(p.primary);
-        colMat.uniforms.uSecondary.value.set(p.secondary);
-        colMat.uniforms.uTertiary.value.set(p.tertiary);
-        colMat.uniforms.uQuaternary.value.set(p.quaternary);
-        colMat.uniforms.uQuinary.value.set(p.quinary);
-      }
-
-      if (myelinMatRef.current) {
-        myelinMatRef.current.uniforms.uIsLight.value = isLightVal;
-        myelinMatRef.current.uniforms.uQuaternary.value.set(p.quaternary);
-        myelinMatRef.current.uniforms.uSecondary.value.set(p.secondary);
-        myelinMatRef.current.uniforms.uBoard.value.set(p.boardColor);
+      if (stepRingMatRef.current) {
+        const u = stepRingMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uSurface.value.set(p.surfaceColor);
+        u.uBoard.value.set(p.boardColor);
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uTertiary.value.set(p.tertiary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uQuinary.value.set(p.quinary);
       }
 
       if (packetMatRef.current) {
-        packetMatRef.current.uniforms.uIsLight.value = isLightVal;
-        packetMatRef.current.uniforms.uPrimary.value.set(p.primary);
-        packetMatRef.current.uniforms.uSecondary.value.set(p.secondary);
-        packetMatRef.current.uniforms.uTertiary.value.set(p.tertiary);
-        packetMatRef.current.uniforms.uQuaternary.value.set(p.quaternary);
-        packetMatRef.current.uniforms.uQuinary.value.set(p.quinary);
+        const u = packetMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uTertiary.value.set(p.tertiary);
+        u.uQuaternary.value.set(p.quaternary);
+        u.uQuinary.value.set(p.quinary);
       }
 
-      if (ambientPointsMatRef.current) {
-        ambientPointsMatRef.current.color.set(p.quaternary);
+      if (backplaneLinesMatRef.current) {
+        const u = backplaneLinesMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uQuaternary.value.set(p.quaternary);
       }
-      if (ambientLinesMatRef.current) {
-        ambientLinesMatRef.current.color.set(p.secondary);
+
+      if (backplaneViaMatRef.current) {
+        const u = backplaneViaMatRef.current.uniforms;
+        u.uIsLight.value = isLightVal;
+        u.uPrimary.value.set(p.primary);
+        u.uSecondary.value.set(p.secondary);
+        u.uQuaternary.value.set(p.quaternary);
       }
+
       if (beaconMatRef.current) {
         beaconMatRef.current.color.set(p.quaternary);
       }
@@ -914,64 +1043,123 @@ export function SiliconNeuronNetwork({
     }
     if (reveal <= 0.01) return;
 
-    if (primaryAxonMatRef.current) {
-      primaryAxonMatRef.current.uniforms.uTime.value = elapsed;
-      primaryAxonMatRef.current.uniforms.uVelocity.value =
-        dive.scrollVelocity + anim.axonInspectBoost * 1.6;
-      primaryAxonMatRef.current.uniforms.uReveal.value =
+    const clock = sampleSymphonyClock();
+    const scrollGlowBoost = dive.scrollVelocity + anim.axonInspectBoost * 1.6;
+
+    if (primarySheathMatRef.current) {
+      primarySheathMatRef.current.uniforms.uTime.value = elapsed;
+      primarySheathMatRef.current.uniforms.uReveal.value = reveal;
+    }
+    if (primaryCoreMatRef.current) {
+      primaryCoreMatRef.current.uniforms.uTime.value = elapsed;
+      primaryCoreMatRef.current.uniforms.uVelocity.value = scrollGlowBoost;
+      primaryCoreMatRef.current.uniforms.uReveal.value =
         reveal * (1 + anim.axonInspectBoost * 0.45);
     }
     for (let i = 0; i < networkSpecs.axonNetwork.collateralAxons.length; i++) {
-      const colMat = collateralMatRefs.current[i];
-      if (colMat) {
-        colMat.uniforms.uTime.value = elapsed;
-        colMat.uniforms.uVelocity.value = dive.scrollVelocity;
-        colMat.uniforms.uReveal.value = reveal;
+      const sheathMat = collateralSheathMatRefs.current[i];
+      if (sheathMat) {
+        sheathMat.uniforms.uTime.value = elapsed;
+        sheathMat.uniforms.uReveal.value = reveal;
+      }
+      const coreMat = collateralCoreMatRefs.current[i];
+      if (coreMat) {
+        coreMat.uniforms.uTime.value = elapsed;
+        coreMat.uniforms.uVelocity.value = dive.scrollVelocity;
+        coreMat.uniforms.uReveal.value = reveal;
       }
     }
-    if (myelinMatRef.current) {
-      myelinMatRef.current.uniforms.uTime.value = elapsed;
-      myelinMatRef.current.uniforms.uReveal.value = reveal;
+
+    if (stepRingMatRef.current) {
+      const u = stepRingMatRef.current.uniforms;
+      u.uReveal.value = reveal;
+      u.uVoiceGlide.value.set(
+        clock.voices.backbone.glideT,
+        clock.voices.collateralA.glideT,
+        clock.voices.collateralB.glideT
+      );
+      u.uVoiceFlash.value.set(
+        reducedMotion ? 0.25 : clock.voices.backbone.arrivalFlash,
+        reducedMotion ? 0.25 : clock.voices.collateralA.arrivalFlash,
+        reducedMotion ? 0.25 : clock.voices.collateralB.arrivalFlash
+      );
     }
+
     if (packetMatRef.current) {
-      packetMatRef.current.uniforms.uTime.value = elapsed;
-      packetMatRef.current.uniforms.uVelocity.value = dive.scrollVelocity;
-      packetMatRef.current.uniforms.uBurstBoost.value = anim.globalBurstBoost;
-      packetMatRef.current.uniforms.uBurstRegion.value = anim.lastBurstRegionIdx;
-      packetMatRef.current.uniforms.uReveal.value = reveal;
+      const u = packetMatRef.current.uniforms;
+      u.uBurstBoost.value = anim.globalBurstBoost;
+      u.uBurstRegion.value = anim.lastBurstRegionIdx;
+      u.uReveal.value = reveal;
     }
-    if (ambientPointsMatRef.current) {
-      ambientPointsMatRef.current.opacity = 0.46 * reveal;
+    if (backplaneLinesMatRef.current) {
+      backplaneLinesMatRef.current.uniforms.uBarPos.value = reducedMotion
+        ? 0.25
+        : clock.barPos;
+      backplaneLinesMatRef.current.uniforms.uReveal.value = reveal;
     }
-    if (ambientLinesMatRef.current) {
-      ambientLinesMatRef.current.opacity = 0.16 * reveal;
+    if (backplaneViaMatRef.current) {
+      backplaneViaMatRef.current.uniforms.uBarPos.value = reducedMotion
+        ? 0.25
+        : clock.barPos;
+      backplaneViaMatRef.current.uniforms.uPixelRatio.value = state.viewport.dpr;
+      backplaneViaMatRef.current.uniforms.uReveal.value = reveal;
     }
     if (beaconMatRef.current) {
-      beaconMatRef.current.opacity = 0.34 * reveal;
+      beaconMatRef.current.opacity = 0.28 * reveal;
     }
 
     const packetMesh = packetInstRef.current;
-    if (packetMesh && !reducedMotion) {
-      const paths = networkSpecs.axonNetwork.packetPaths;
-      const speedMul =
-        1 + dive.scrollVelocity * 0.85 + anim.globalBurstBoost * 1.4;
-      for (let i = 0; i < paths.length; i++) {
-        const p = paths[i];
-        const raw = (p.phase + elapsed * p.speed * speedMul) % 1;
-        const u = p.dir > 0 ? raw : 1 - raw;
-        p.curve.getPointAt(u, TMP_POS);
-        p.curve.getTangentAt(u, TMP_TANGENT).normalize();
-        TMP_QUAT.setFromUnitVectors(AXIS_Y, TMP_TANGENT);
-        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+    const slotCount = activeSlotCountRef.current;
+    const slots = activeSlotsRef.current;
+    if (packetMesh && !reducedMotion && slotCount > 0) {
+      const velocityAttr = packetMesh.geometry.getAttribute(
+        "aNoteVelocity"
+      ) as InstancedBufferAttribute;
+      const velArr = velocityAttr.array as Float32Array;
+
+      for (let i = 0; i < slotCount; i++) {
+        const slot = slots[i];
+        const voice = clock.voices[slot.voiceTier];
+        const pat = voice.pattern;
+        const patIdx =
+          (((voice.tickInt - slot.stepIndex) % pat.length) + pat.length) %
+          pat.length;
+        const note = pat[patIdx];
+        const vel = note ? note.velocity : 0;
+        velArr[i] = vel;
+
+        if (vel <= 0.01) {
+          TMP_SCALE.set(0, 0, 0);
+          TMP_MAT.compose(TMP_POS.set(0, 0, 0), TMP_QUAT.identity(), TMP_SCALE);
+        } else {
+          const u = Math.max(
+            0,
+            Math.min(
+              1,
+              slot.uStart +
+                ((slot.stepIndex + voice.glideT) / slot.stepsPerLink) *
+                  (slot.uEnd - slot.uStart)
+            )
+          );
+          slot.curve.getPointAt(u, TMP_POS);
+          slot.curve.getTangentAt(u, TMP_TANGENT).normalize();
+          TMP_QUAT.setFromUnitVectors(AXIS_Y, TMP_TANGENT);
+          const radScale = 0.78 + 0.42 * vel;
+          const lenScale = 0.72 + 0.52 * Math.min(1.7, note.gate);
+          TMP_SCALE.set(radScale, lenScale, radScale);
+          TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+        }
         packetMesh.setMatrixAt(i, TMP_MAT);
       }
       packetMesh.instanceMatrix.needsUpdate = true;
+      velocityAttr.needsUpdate = true;
     }
   });
 
   const handleBurstFired = useCallback((regionIdx: number) => {
     animStateRef.current.lastBurstRegionIdx = regionIdx;
     animStateRef.current.globalBurstBoost = 1.0;
+    triggerQuantizedChipFlourish(regionIdx);
   }, []);
 
   return (
@@ -991,7 +1179,7 @@ export function SiliconNeuronNetwork({
           ref={beaconMatRef}
           color={networkSpecs.initialQuaternaryHex}
           transparent
-          opacity={0.34}
+          opacity={0.28}
           blending={AdditiveBlending}
           depthWrite={false}
           toneMapped={false}
@@ -1017,78 +1205,86 @@ export function SiliconNeuronNetwork({
         ) : null
       )}
 
-      {/* Primary 8-Stop Optical Axon Highway */}
+      {/* Primary 8-Stop Multi-Core Optical Conduit (Smoked Glass Sheath + 3 Inner Cores) */}
       <mesh
-        geometry={networkSpecs.axonNetwork.primaryAxonTube}
+        geometry={networkSpecs.axonNetwork.primaryInnerCoresGeo}
         renderOrder={2}
       >
         <shaderMaterial
-          ref={primaryAxonMatRef}
-          args={[networkSpecs.primaryAxonShader]}
+          ref={primaryCoreMatRef}
+          args={[networkSpecs.primaryCoreShader]}
+        />
+      </mesh>
+      <mesh
+        geometry={networkSpecs.axonNetwork.primaryAxonTube}
+        renderOrder={3}
+      >
+        <shaderMaterial
+          ref={primarySheathMatRef}
+          args={[networkSpecs.primarySheathShader]}
         />
       </mesh>
 
-      {/* Collateral Synaptic Fiber Bundles */}
+      {/* Collateral Multi-Core Optical Conduits */}
       {networkSpecs.axonNetwork.collateralAxons.map((col, idx) => (
-        <mesh key={col.id} geometry={col.tubeGeo} renderOrder={2}>
-          <shaderMaterial
-            ref={(el) => {
-              collateralMatRefs.current[idx] = el;
-            }}
-            args={[networkSpecs.collateralShaders[idx]]}
-          />
-        </mesh>
+        <group key={col.id}>
+          <mesh geometry={col.innerCoreGeo} renderOrder={2}>
+            <shaderMaterial
+              ref={(el) => {
+                collateralCoreMatRefs.current[idx] = el;
+              }}
+              args={[networkSpecs.collateralCoreShaders[idx]]}
+            />
+          </mesh>
+          <mesh geometry={col.tubeGeo} renderOrder={3}>
+            <shaderMaterial
+              ref={(el) => {
+                collateralSheathMatRefs.current[idx] = el;
+              }}
+              args={[networkSpecs.collateralSheathShaders[idx]]}
+            />
+          </mesh>
+        </group>
       ))}
 
-      {/* Segmented Translucent Myelin Sheaths */}
-      {networkSpecs.axonNetwork.myelinTransforms.length > 0 && (
-        <instancedMesh
-          ref={myelinInstRef}
-          args={[
-            networkSpecs.axonNetwork.myelinGeo,
-            undefined,
-            networkSpecs.axonNetwork.myelinTransforms.length,
-          ]}
-          frustumCulled={false}
-          renderOrder={3}
-        >
-          <shaderMaterial ref={myelinMatRef} args={[networkSpecs.myelinShader]} />
-        </instancedMesh>
-      )}
-
-      {/* Instanced HDR Action-Potential Soliton Packets */}
+      {/* Precision Machined Musical Step-Ring Resonator Collars */}
       <instancedMesh
-        ref={packetInstRef}
+        ref={stepRingInstRef}
         args={[
-          networkSpecs.packetGeo,
+          networkSpecs.axonNetwork.stepRingGeo,
           undefined,
-          networkSpecs.axonNetwork.packetPaths.length,
+          MAX_STEP_RINGS,
         ]}
         frustumCulled={false}
         renderOrder={4}
       >
+        <shaderMaterial
+          ref={stepRingMatRef}
+          args={[networkSpecs.stepRingShader]}
+        />
+      </instancedMesh>
+
+      {/* Instanced Comet-Tailed Photon Soliton Pulses */}
+      <instancedMesh
+        ref={packetInstRef}
+        args={[networkSpecs.packetGeo, undefined, MAX_PACKET_SLOTS]}
+        frustumCulled={false}
+        renderOrder={5}
+      >
         <shaderMaterial ref={packetMatRef} args={[networkSpecs.packetShader]} />
       </instancedMesh>
 
-      {/* Ambient Sub-Cortical Constellation */}
+      {/* Structured 3D Backplane Circuit Lattice (45°/90° Traces + Circular SDF Micro-Vias) */}
       <lineSegments geometry={networkSpecs.axonNetwork.ambientLinesGeo}>
-        <lineBasicMaterial
-          ref={ambientLinesMatRef}
-          color={networkSpecs.initialSecondaryHex}
-          transparent
-          opacity={0.16}
-          toneMapped={false}
+        <shaderMaterial
+          ref={backplaneLinesMatRef}
+          args={[networkSpecs.backplaneLinesShader]}
         />
       </lineSegments>
       <points geometry={networkSpecs.axonNetwork.ambientNodesGeo}>
-        <pointsMaterial
-          ref={ambientPointsMatRef}
-          color={networkSpecs.initialQuaternaryHex}
-          size={0.048}
-          sizeAttenuation
-          transparent
-          opacity={0.46}
-          toneMapped={false}
+        <shaderMaterial
+          ref={backplaneViaMatRef}
+          args={[networkSpecs.backplaneViaShader]}
         />
       </points>
     </group>

@@ -57,10 +57,12 @@ import {
 import {
   getTransientDiveState,
 } from "@/lib/brainDiveStore";
+import { sampleSymphonyClock } from "@/lib/symphonyStore";
 import {
   getThemePaletteSnapshot,
   subscribeThemePalette,
 } from "@/lib/themeMotionStore";
+import { createPhotonSolitonGeometry } from "./neurons/neuronParts";
 import {
   DOMAIN_INDEX_MAP,
   MACRO_TO_DEFAULT_REGION,
@@ -443,7 +445,7 @@ export function BrainSiliconStack({
     waveguideGeo.setAttribute("aDomeHeight", new InstancedBufferAttribute(wgDomes, 1));
     const waveguideShaderParams = createTsvWaveguideShaderParams(initialPalette);
 
-    const packetGeo = new OctahedronGeometry(0.026, 0);
+    const packetGeo = createPhotonSolitonGeometry();
     const pktMeta = new Float32Array(PACKET_COUNT * 4);
     const pktDomes = new Float32Array(PACKET_COUNT);
     for (let i = 0; i < PACKET_COUNT; i++) {
@@ -840,9 +842,16 @@ export function BrainSiliconStack({
       waveguideMatRef.current.uniforms.uDiveFade.value = diveFade;
     }
     if (packetMatRef.current) {
+      const clock = sampleSymphonyClock();
       packetMatRef.current.uniforms.uDieBaseY.value = dieTopWorldY;
       packetMatRef.current.uniforms.uCloudBaseY.value = yCloud;
       packetMatRef.current.uniforms.uTime.value = elapsed;
+      packetMatRef.current.uniforms.uMusicalBarPos.value = reducedMotion
+        ? 0.25
+        : clock.barPos;
+      packetMatRef.current.uniforms.uBeatFlash.value = reducedMotion
+        ? 0.2
+        : clock.downbeatEnvelope;
       packetMatRef.current.uniforms.uDiveFade.value = diveFade;
     }
     if (centralCoreMatRef.current) {

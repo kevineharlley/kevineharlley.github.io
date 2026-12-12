@@ -9,6 +9,7 @@
 
 import { useEffect, useRef } from "react";
 import { subscribeTransientDive } from "@/lib/brainDiveStore";
+import { sampleSymphonyClock } from "@/lib/symphonyStore";
 import {
   getFrameGovernorSnapshot,
   getThemePaletteSnapshot,
@@ -190,9 +191,11 @@ export function EegHorizonWave({
       const domain = domainRef.current;
       const colors = resolveWaveAccents(domain, palette);
       const isLight = palette.isLight;
+      const clock = sampleSymphonyClock();
+      const [h1, h2, h3] = clock.preset.eegHarmonics;
 
       smoothedVel += (Math.min(2.5, Math.abs(velocityRef.current)) - smoothedVel) * 0.12;
-      const velGain = 1 + smoothedVel * 0.45;
+      const velGain = 1 + smoothedVel * 0.45 + (reducedMotion ? 0 : clock.downbeatEnvelope * 0.16);
 
       const midY = height * 0.5;
       const baseAmp = Math.min(height * 0.085, width * 0.036) * velGain * (domain ? 1.18 : 1.0);
@@ -232,10 +235,16 @@ export function EegHorizonWave({
         const primBell = 0.22 + 0.78 * Math.exp(-centered * centered * 3.4);
         const coreBurst = 1 + 0.35 * Math.exp(-centered * centered * 42.0);
         const { primary, secondary } = sampleDomainWave(domain, centered, timeSeconds);
+        const symPhase = clock.barPos * Math.PI * 2;
+        const polyHarmonic =
+          Math.sin(centered * Math.PI * h1 - symPhase) * 0.12 +
+          Math.sin(centered * Math.PI * h2 + symPhase * 0.5) * 0.08 +
+          Math.cos(centered * Math.PI * h3 - symPhase) * 0.06;
 
         const base = i * 3;
         wavePoints[base] = x;
-        wavePoints[base + 1] = midY + secondary * baseAmp * 0.78 * sinPi * secBell;
+        wavePoints[base + 1] =
+          midY + (secondary * 0.84 + polyHarmonic) * baseAmp * 0.78 * sinPi * secBell;
         wavePoints[base + 2] =
           midY + primary * baseAmp * Math.pow(sinPi, 0.75) * primBell * coreBurst;
       }

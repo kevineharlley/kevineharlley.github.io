@@ -165,6 +165,7 @@ export function useReducedMotion(): boolean {
 
 let isPageVisible = true;
 let isIdle = false;
+let audioGovernorHold = false;
 let governorAttached = false;
 let idleTimerId: ReturnType<typeof setTimeout> | null = null;
 let lastPointerResetAt = 0;
@@ -183,15 +184,30 @@ function clearIdleTimer(): void {
 
 function scheduleIdleTimer(): void {
   clearIdleTimer();
-  if (!governorAttached || !isPageVisible) return;
+  if (!governorAttached || !isPageVisible || audioGovernorHold) return;
   idleTimerId = setTimeout(() => {
     idleTimerId = null;
-    if (isIdle) return;
+    if (isIdle || audioGovernorHold) return;
     isIdle = true;
     if (isPageVisible) {
       notifyGovernor();
     }
   }, IDLE_TIMEOUT_MS);
+}
+
+export function setGovernorAudioHold(hold: boolean): void {
+  if (audioGovernorHold === hold) return;
+  audioGovernorHold = hold;
+  if (hold) {
+    clearIdleTimer();
+    const wasActive = isPageVisible && !isIdle;
+    isIdle = false;
+    if (!wasActive && isPageVisible) {
+      notifyGovernor();
+    }
+  } else if (governorAttached && isPageVisible && !isIdle) {
+    scheduleIdleTimer();
+  }
 }
 
 function onUserActivity(): void {

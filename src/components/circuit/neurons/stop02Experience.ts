@@ -4,8 +4,8 @@ import {
   createArchedJumpers,
   createBgaBallPerimeter,
   createChamferedPackage,
+  createHybridSiliconInterconnect,
   createLocalSynapticHalo,
-  createOrganicDendriteArbor,
   createSmdCapacitorRing,
   mergePartsWithUV,
   type BuiltStopNeuronData,
@@ -117,15 +117,15 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   );
   const memoryGeo = mergePartsWithUV(hbmParts);
 
-  // 3. Organic Curved Copper-Optical Dendritic Routing Arbor
-  const dendriteGeo = createOrganicDendriteArbor({
-    roots: 12,
+  // 3. Hybrid 45° Copper-to-Optical Interconnect Bus
+  const dendriteGeo = createHybridSiliconInterconnect({
+    ports: 8,
     innerR: 0.56,
-    outerR: 1.18,
-    baseY: -0.038,
+    outerR: 1.14,
+    baseY: -0.032,
     seedOffset: 202,
-    trunkRadius: 0.025,
-    spreadY: 0.16,
+    strandsPerPort: 3,
+    spreadY: 0.12,
   });
 
   // 136 SMD decoupling capacitors framing top/bottom edges & HBM perimeter + 96 BGA balls

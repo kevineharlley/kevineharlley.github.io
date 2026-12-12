@@ -8,10 +8,12 @@ import {
   CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
+  LatheGeometry,
   Matrix4,
+  Quaternion,
   Shape,
-  SphereGeometry,
   TorusGeometry,
+  Vector2,
   Vector3,
 } from "three";
 import type { NeuronTextureFamily } from "@/data/types";
@@ -317,7 +319,7 @@ export function createSkivedFinArray(opts: {
   return parts;
 }
 
-// ── Tapered Curved 3D Tube (Organic Dendrites, Ribbon Jumpers & Fiber Trunks) ─
+// ── Tapered Curved 3D Tube (Optical Fibers, PCB Traces & Bond Wires) ───────
 
 export function buildTaperedTube(
   curve: CatmullRomCurve3,
@@ -326,7 +328,9 @@ export function buildTaperedTube(
   rStart: number,
   rEnd: number,
   uvStart = 0,
-  uvEnd = 1
+  uvEnd = 1,
+  vStart = 0,
+  vEnd = 1
 ): BufferGeometry {
   const frames = curve.computeFrenetFrames(tubularSegs, false);
   const positions: number[] = [];
@@ -358,7 +362,7 @@ export function buildTaperedTube(
       norm.set(0, 0, 0).addScaledVector(N, cosT).addScaledVector(B, sinT).normalize();
       positions.push(P.x + norm.x * r, P.y + norm.y * r, P.z + norm.z * r);
       normals.push(norm.x, norm.y, norm.z);
-      uvs.push(uVal, vFrac);
+      uvs.push(uVal, vStart + vFrac * (vEnd - vStart));
     }
   }
 
@@ -382,135 +386,264 @@ export function buildTaperedTube(
   return geo;
 }
 
-// ── Multi-Generational Organic Curved Dendritic Arbor + Synaptic Boutons ───
+function setConstantUv(
+  geo: BufferGeometry,
+  uVal: number,
+  vVal: number
+): BufferGeometry {
+  const count = geo.getAttribute("position").count;
+  const uvs = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    uvs[i * 2] = uVal;
+    uvs[i * 2 + 1] = vVal;
+  }
+  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  return geo;
+}
 
-export interface OrganicDendriteOptions {
-  roots: number;
+function remapUvBand(
+  geo: BufferGeometry,
+  vMin: number,
+  vMax: number,
+  swapToRadialX = false
+): BufferGeometry {
+  const uvAttr = geo.getAttribute("uv");
+  if (!uvAttr) return geo;
+  for (let i = 0; i < uvAttr.count; i++) {
+    const origU = uvAttr.getX(i);
+    const origV = uvAttr.getY(i);
+    const nextU = swapToRadialX ? origV : origU;
+    const nextV = vMin + (swapToRadialX ? origU : origV) * (vMax - vMin);
+    uvAttr.setXY(i, nextU, nextV);
+  }
+  uvAttr.needsUpdate = true;
+  return geo;
+}
+
+// ── Hybrid 45° PCB Differential Traces + Optical Couplers + Glass Ribbons ──
+
+export interface HybridInterconnectOptions {
+  ports: number;
   innerR: number;
   outerR: number;
   baseY?: number;
   seedOffset?: number;
-  trunkRadius?: number;
+  strandsPerPort?: 2 | 3;
   spreadY?: number;
+  rotationOffset?: number;
 }
 
-export function createOrganicDendriteArbor(
-  opts: OrganicDendriteOptions
+const UP_AXIS = new Vector3(0, 1, 0);
+const TMP_ORIENT_QUAT = new Quaternion();
+
+export function createHybridSiliconInterconnect(
+  opts: HybridInterconnectOptions
 ): BufferGeometry {
   const {
-    roots,
+    ports,
     innerR,
     outerR,
-    baseY = -0.02,
+    baseY = -0.026,
     seedOffset = 1,
-    trunkRadius = 0.024,
-    spreadY = 0.14,
+    strandsPerPort = 2,
+    spreadY = 0.11,
+    rotationOffset = 0,
   } = opts;
 
   const parts: BufferGeometry[] = [];
-  const span = outerR - innerR;
+  const totalSpan = Math.max(0.24, outerR - innerR);
+  const innerOriginR = innerR * 0.84;
+  const couplerR = innerR + totalSpan * 0.22;
+  const couplerExitR = couplerR + 0.024;
+  const fiberSpan = Math.max(0.16, outerR - couplerExitR);
 
-  for (let i = 0; i < roots; i++) {
-    const baseAngle = (i / roots) * Math.PI * 2 + (seededRandom(i * 17.3 + seedOffset) - 0.5) * 0.22;
-    const sweepSign = i % 2 === 0 ? 1 : -1;
-    const p0 = new Vector3(
-      Math.sin(baseAngle) * innerR,
-      baseY,
-      Math.cos(baseAngle) * innerR
-    );
-    const a1 = baseAngle + sweepSign * 0.14;
-    const p1 = new Vector3(
-      Math.sin(a1) * (innerR + span * 0.36),
-      baseY + (seededRandom(i * 31.1 + seedOffset) - 0.35) * spreadY * 0.6,
-      Math.cos(a1) * (innerR + span * 0.36)
-    );
-    const a2 = baseAngle - sweepSign * 0.08;
-    const p2 = new Vector3(
-      Math.sin(a2) * (innerR + span * 0.72),
-      baseY + (seededRandom(i * 47.9 + seedOffset) - 0.4) * spreadY,
-      Math.cos(a2) * (innerR + span * 0.72)
-    );
+  for (let p = 0; p < ports; p++) {
+    const theta = rotationOffset + (p / ports) * Math.PI * 2;
+    const sinT = Math.sin(theta);
+    const cosT = Math.cos(theta);
+    const radial = new Vector3(sinT, 0, cosT);
+    const tangent = new Vector3(cosT, 0, -sinT);
+    const doglegSign = p % 2 === 0 ? 1 : -1;
 
-    const trunkCurve = new CatmullRomCurve3([p0, p1, p2], false, "centripetal", 0.5);
-    parts.push(buildTaperedTube(trunkCurve, 12, 7, trunkRadius, trunkRadius * 0.42, 0.0, 0.55));
+    // 1. Differential 45°-chamfered metallic PCB traces + annular via pads (`vUv.y ∈ [0.08, 0.24]`)
+    for (const lane of [-0.015, 0.015] as const) {
+      const traceY = baseY + 0.004;
+      const traceStart = radial
+        .clone()
+        .multiplyScalar(innerOriginR)
+        .addScaledVector(tangent, lane)
+        .setY(traceY);
+      const doglegStartR = innerOriginR + (couplerR - innerOriginR) * 0.36;
+      const doglegShift = doglegSign * 0.022;
+      const doglegEndR = doglegStartR + Math.abs(doglegShift);
 
-    // Fork into 2 sweeping secondary & tertiary branches with synaptic terminal boutons
-    for (const side of [-1, 1] as const) {
-      const branchBaseAngle = a2 + side * (0.34 + seededRandom(i * 19 + side * 7 + seedOffset) * 0.16);
-      const b1 = new Vector3(
-        p2.x + Math.sin(branchBaseAngle) * span * 0.24,
-        p2.y + (seededRandom(i * 61 + side * 13 + seedOffset) - 0.45) * spreadY * 0.8,
-        p2.z + Math.cos(branchBaseAngle) * span * 0.24
+      const t1 = radial
+        .clone()
+        .multiplyScalar(doglegStartR)
+        .addScaledVector(tangent, lane)
+        .setY(traceY);
+      const t2 = radial
+        .clone()
+        .multiplyScalar(doglegEndR)
+        .addScaledVector(tangent, lane + doglegShift)
+        .setY(traceY);
+      const t3 = radial
+        .clone()
+        .multiplyScalar(couplerR - 0.016)
+        .addScaledVector(tangent, lane * 0.72 + doglegShift * 0.35)
+        .setY(traceY);
+
+      const traceCurve = new CatmullRomCurve3(
+        [traceStart, t1, t2, t3],
+        false,
+        "catmullrom",
+        0.08
       );
-      const tipAngle = branchBaseAngle + side * 0.22;
-      const b2 = new Vector3(
-        b1.x + Math.sin(tipAngle) * span * 0.28,
-        b1.y + (seededRandom(i * 73 + side * 29 + seedOffset) - 0.45) * spreadY * 0.9,
-        b1.z + Math.cos(tipAngle) * span * 0.28
-      );
-
-      const branchCurve = new CatmullRomCurve3([p2.clone(), b1, b2], false, "centripetal", 0.5);
       parts.push(
-        buildTaperedTube(
-          branchCurve,
-          10,
-          6,
-          trunkRadius * 0.42,
-          trunkRadius * 0.18,
-          0.55,
-          1.0
-        )
+        buildTaperedTube(traceCurve, 12, 6, 0.0038, 0.0036, 0.0, 1.0, 0.08, 0.22)
       );
 
-      // Smooth synaptic bouton bulb at dendritic tip (`uv.x = 1.0` glows warmly)
-      const bouton = new SphereGeometry(trunkRadius * 0.58, 10, 8);
-      bouton.scale(1.15, 0.82, 1.15);
-      bouton.translate(b2.x, b2.y, b2.z);
-      const bCount = bouton.getAttribute("position").count;
-      const bUvs = new Float32Array(bCount * 2);
-      for (let k = 0; k < bCount; k++) {
-        bUvs[k * 2] = 0.98;
-        bUvs[k * 2 + 1] = 0.5;
-      }
-      bouton.setAttribute("uv", new Float32BufferAttribute(bUvs, 2));
-      parts.push(bouton);
+      const innerVia = new CylinderGeometry(0.0095, 0.011, 0.005, 12);
+      innerVia.translate(traceStart.x, traceY, traceStart.z);
+      parts.push(setConstantUv(innerVia, 0.15, 0.14));
 
-      // Delicate tertiary twig off the middle of the branch
-      const twigMid = branchCurve.getPointAt(0.48);
-      const twigAngle = branchBaseAngle - side * 0.48;
-      const twigTip = new Vector3(
-        twigMid.x + Math.sin(twigAngle) * span * 0.2,
-        twigMid.y + (seededRandom(i * 97 + side * 5 + seedOffset) - 0.5) * spreadY * 0.7,
-        twigMid.z + Math.cos(twigAngle) * span * 0.2
-      );
-      const twigCurve = new CatmullRomCurve3(
-        [
-          twigMid,
-          twigMid.clone().lerp(twigTip, 0.5).add(new Vector3(0, 0.025 * side, 0)),
-          twigTip,
-        ],
+      const couplerVia = new CylinderGeometry(0.0085, 0.0095, 0.005, 12);
+      couplerVia.translate(t3.x, traceY, t3.z);
+      parts.push(setConstantUv(couplerVia, 0.85, 0.14));
+    }
+
+    // Delicate arched gold bond-wire jumper bridging substrate die edge to optical coupler
+    const bondStart = radial
+      .clone()
+      .multiplyScalar(innerOriginR * 0.94)
+      .setY(baseY + 0.012);
+    const bondEnd = radial
+      .clone()
+      .multiplyScalar(couplerR - 0.01)
+      .setY(baseY + 0.014);
+    const bondMid = bondStart
+      .clone()
+      .lerp(bondEnd, 0.5)
+      .add(new Vector3(0, 0.026, 0));
+    const bondCurve = new CatmullRomCurve3(
+      [bondStart, bondMid, bondEnd],
+      false,
+      "centripetal",
+      0.5
+    );
+    parts.push(
+      buildTaperedTube(bondCurve, 10, 6, 0.0026, 0.0026, 0.1, 0.9, 0.1, 0.22)
+    );
+
+    // 2. Edge-mounted Micro-Ferrule Optical Coupler Housing (`vUv.y ∈ [0.34, 0.48]`)
+    const coupler = createChamferedPackage({
+      width: 0.064,
+      depth: 0.044,
+      height: 0.024,
+      cornerChamfer: 0.007,
+      bevelSize: 0.0035,
+      bevelThickness: 0.0035,
+      ry: theta,
+      tx: sinT * couplerR,
+      ty: baseY + 0.009,
+      tz: cosT * couplerR,
+    });
+    parts.push(remapUvBand(coupler, 0.35, 0.46, true));
+
+    // 3. C1-Tangent-Continuous Multi-Strand Glass Optical Ribbons (`vUv.y ∈ [0.58, 0.96]`)
+    const sweepRand = seededRandom(p * 19.7 + seedOffset) - 0.5;
+    const portDrop = -0.02 - seededRandom(p * 37.3 + seedOffset) * spreadY;
+    const strandMid = (strandsPerPort - 1) * 0.5;
+
+    for (let s = 0; s < strandsPerPort; s++) {
+      const rel = s - strandMid;
+      const startLat = rel * 0.014;
+      const fanLat = rel * 0.056 + sweepRand * 0.055;
+      const strandYOffset = (s % 2 === 0 ? 1 : -1) * 0.004;
+
+      // p0 -> p1 strictly collinear along outward normal `radial` for seamless C1 coupler exit
+      const p0 = radial
+        .clone()
+        .multiplyScalar(couplerExitR)
+        .addScaledVector(tangent, startLat)
+        .setY(baseY + 0.01);
+      const p1 = p0.clone().addScaledVector(radial, fiberSpan * 0.25);
+      const p2 = radial
+        .clone()
+        .multiplyScalar(couplerExitR + fiberSpan * 0.64)
+        .addScaledVector(tangent, startLat + fanLat * 0.55)
+        .setY(baseY + 0.008 + portDrop * 0.52 + strandYOffset);
+      const p3 = radial
+        .clone()
+        .multiplyScalar(outerR)
+        .addScaledVector(tangent, startLat + fanLat * 1.15)
+        .setY(baseY + portDrop + strandYOffset * 1.4);
+
+      const fiberCurve = new CatmullRomCurve3(
+        [p0, p1, p2, p3],
         false,
         "centripetal",
         0.5
       );
       parts.push(
-        buildTaperedTube(twigCurve, 7, 5, trunkRadius * 0.26, trunkRadius * 0.12, 0.72, 1.0)
+        buildTaperedTube(fiberCurve, 24, 10, 0.0058, 0.0029, 0.0, 1.0, 0.58, 0.96)
       );
 
-      const twigBouton = new SphereGeometry(trunkRadius * 0.42, 8, 6);
-      twigBouton.translate(twigTip.x, twigTip.y, twigTip.z);
-      const tbCount = twigBouton.getAttribute("position").count;
-      const tbUvs = new Float32Array(tbCount * 2);
-      for (let k = 0; k < tbCount; k++) {
-        tbUvs[k * 2] = 1.0;
-        tbUvs[k * 2 + 1] = 0.5;
-      }
-      twigBouton.setAttribute("uv", new Float32BufferAttribute(tbUvs, 2));
-      parts.push(twigBouton);
+      // Mid-span metallic resonator collar (`t = 0.5`)
+      const midPos = fiberCurve.getPointAt(0.5);
+      const midTan = fiberCurve.getTangentAt(0.5).normalize();
+      TMP_ORIENT_QUAT.setFromUnitVectors(UP_AXIS, midTan);
+      const midCollar = new CylinderGeometry(0.0052, 0.0052, 0.014, 10);
+      midCollar.applyQuaternion(TMP_ORIENT_QUAT);
+      midCollar.translate(midPos.x, midPos.y, midPos.z);
+      parts.push(setConstantUv(midCollar, 0.5, 0.41));
+
+      // Sleek tapered optical prism sleeve at fiber tip (`t = 1.0`) — zero spherical bulbs
+      const tipTan = fiberCurve.getTangentAt(1.0).normalize();
+      TMP_ORIENT_QUAT.setFromUnitVectors(UP_AXIS, tipTan);
+      const tipSleeve = new CylinderGeometry(0.0018, 0.0046, 0.022, 10);
+      tipSleeve.applyQuaternion(TMP_ORIENT_QUAT);
+      tipSleeve.translate(p3.x, p3.y, p3.z);
+      parts.push(setConstantUv(tipSleeve, 0.99, 0.98));
     }
   }
 
   return mergePartsWithUV(parts);
+}
+
+// ── Sleek Comet-Tailed Photon Soliton Geometry (uv.y = 0 tail -> 1 nose) ───
+
+export function createPhotonSolitonGeometry(): BufferGeometry {
+  // Profile along Y: tail tip (-0.052) -> peak forward shoulder (+0.018) -> nose (+0.038)
+  const profile: Vector2[] = [
+    new Vector2(0.0, -0.052),
+    new Vector2(0.0026, -0.036),
+    new Vector2(0.0058, -0.014),
+    new Vector2(0.0092, 0.006),
+    new Vector2(0.0104, 0.019),
+    new Vector2(0.0086, 0.029),
+    new Vector2(0.0044, 0.035),
+    new Vector2(0.0, 0.038),
+  ];
+
+  const lathe = new LatheGeometry(profile, 12);
+  lathe.computeVertexNormals();
+
+  const posAttr = lathe.getAttribute("position");
+  const uvAttr = lathe.getAttribute("uv");
+  const minY = -0.052;
+  const spanY = 0.09;
+  for (let i = 0; i < posAttr.count; i++) {
+    const y = posAttr.getY(i);
+    const vAlong = Math.max(0, Math.min(1, (y - minY) / spanY));
+    uvAttr.setY(i, vAlong);
+  }
+  uvAttr.needsUpdate = true;
+
+  const nonIndexed = lathe.toNonIndexed();
+  lathe.dispose();
+  nonIndexed.computeBoundingSphere();
+  return nonIndexed;
 }
 
 // ── Arched Parabolic Fiber Ribbon Jumpers & Gold Bond-Wire Arcs ────────────

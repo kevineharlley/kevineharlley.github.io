@@ -483,6 +483,8 @@ export function createTsvPacketShaderParams(
       uDieBaseY: { value: 0.15 },
       uCloudBaseY: { value: 0.68 },
       uTime: { value: 0 },
+      uMusicalBarPos: { value: 0 },
+      uBeatFlash: { value: 0 },
       uDiveFade: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
       uPrimary: { value: new Color(palette.primary) },
@@ -498,14 +500,17 @@ export function createTsvPacketShaderParams(
       uniform float uDieBaseY;
       uniform float uCloudBaseY;
       uniform float uTime;
+      uniform float uMusicalBarPos;
 
       varying float vAlpha;
       varying float vAccentIndex;
       varying float vCoreMix;
 
       void main() {
-        float rawT = fract(aPacketMeta.x + uTime * aPacketMeta.y);
-        float t = aPacketMeta.z > 0.0 ? rawT : (1.0 - rawT);
+        float phaseAdvance = uMusicalBarPos > 0.001 ? (uMusicalBarPos * (0.5 + aPacketMeta.y)) : (uTime * aPacketMeta.y);
+        float rawT = fract(aPacketMeta.x + phaseAdvance);
+        float dirSign = aPacketMeta.z > 0.0 ? 1.0 : -1.0;
+        float t = dirSign > 0.0 ? rawT : (1.0 - rawT);
 
         float yTop = uCloudBaseY + aDomeHeight * 0.88;
         float span = max(0.25, yTop - uDieBaseY);
@@ -513,9 +518,13 @@ export function createTsvPacketShaderParams(
 
         vAlpha = smoothstep(0.0, 0.1, t) * smoothstep(1.0, 0.88, t);
         vAccentIndex = aPacketMeta.w;
-        vCoreMix = 1.0 - clamp(abs(position.y) * 2.0, 0.0, 1.0);
+        vCoreMix = uv.y;
 
-        vec3 localScaled = vec3(position.x, position.y * (0.09 + 0.045 * span), position.z);
+        vec3 localScaled = vec3(
+          position.x * 1.1,
+          position.y * dirSign * (1.25 + 0.35 * span),
+          position.z * 1.1
+        );
         vec4 anchor = vec4(localScaled.x, 0.0, localScaled.z, 1.0);
         #ifdef USE_INSTANCING
           anchor = instanceMatrix * anchor;
@@ -529,6 +538,7 @@ export function createTsvPacketShaderParams(
       ${GLSL_PICK_ACCENT}
 
       uniform float uDiveFade;
+      uniform float uBeatFlash;
       uniform float uIsLight;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
@@ -542,11 +552,14 @@ export function createTsvPacketShaderParams(
 
       void main() {
         vec3 accent = pickAccent(vAccentIndex, uPrimary, uSecondary, uTertiary, uQuaternary, uQuinary);
-        vec3 hdrCore = mix(accent * 1.48, vec3(1.65), vCoreMix * 0.68);
-        vec3 lightCore = mix(accent, vec3(1.0), vCoreMix * 0.35);
+        float wake = pow(clamp(vCoreMix, 0.0, 1.0), 1.6);
+        float nose = smoothstep(0.65, 0.96, vCoreMix);
+        float beatBoost = 1.0 + uBeatFlash * 0.32;
+        vec3 hdrCore = mix(accent * 1.38, vec3(1.68), nose * 0.65) * beatBoost;
+        vec3 lightCore = mix(accent, vec3(1.0), nose * 0.35);
         vec3 finalColor = mix(hdrCore, lightCore, uIsLight);
 
-        gl_FragColor = vec4(finalColor, vAlpha * mix(0.95, 0.85, uIsLight) * mix(1.0, 0.15, uDiveFade));
+        gl_FragColor = vec4(finalColor, vAlpha * (0.45 + 0.55 * wake) * mix(0.95, 0.85, uIsLight) * mix(1.0, 0.15, uDiveFade));
       }
     `,
   };
