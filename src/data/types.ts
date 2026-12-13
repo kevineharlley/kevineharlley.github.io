@@ -25,7 +25,8 @@ export type NeuronTextureFamily =
   | "photonic-switch"
   | "cowos-accelerator"
   | "npu-signal"
-  | "rt-vcache";
+  | "rt-vcache"
+  | "ouroboros-cpu";
 
 export interface SubModuleCallout {
   index: number;

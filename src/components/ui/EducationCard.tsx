@@ -29,7 +29,7 @@ export function EducationCard({
       data-sub-active={isSubActive ? "true" : undefined}
       onMouseEnter={onSubMouseEnter}
       onMouseLeave={onSubMouseLeave}
-      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-lg p-6 flex flex-col items-center text-center gap-3`}
+      className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} rounded-xl p-6 sm:p-7 flex flex-col items-center text-center gap-3`}
     >
       <div
         className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 border ${ACCENT_BORDER[accent]} ${ACCENT_BG_SOFT[accent]}`}
@@ -41,9 +41,9 @@ export function EducationCard({
         )}
       </div>
       <div className="flex flex-col flex-1">
-        <h3 className="font-semibold text-fg-strong text-base">{institution}</h3>
-        <p className={`text-sm font-medium mt-1 ${ACCENT_TEXT[accent]}`}>{degree}</p>
-        <p className="text-fg-muted text-sm mt-1">
+        <h3 className="font-semibold text-fg-strong text-base sm:text-lg">{institution}</h3>
+        <p className={`text-sm sm:text-[15px] font-medium mt-1 ${ACCENT_TEXT[accent]}`}>{degree}</p>
+        <p className="text-fg-muted text-sm sm:text-[15px] mt-1">
           {field}
           {focus ? ` — ${focus}` : ""}
         </p>

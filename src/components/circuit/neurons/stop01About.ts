@@ -5,7 +5,6 @@ import {
   createBgaBallPerimeter,
   createChamferedPackage,
   createCoplanarSiliconBridges,
-  createCylindricalPart,
   createEdgeBusManifold,
   createLocalSynapticHalo,
   createPrecisionTorus,
@@ -19,11 +18,11 @@ import {
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // Base low-profile carrier (untagged base -1)
+  // Base low-profile carrier (untagged base -1, compact without substrate-wide glass dome)
   const somaCoreParts = [
     createChamferedPackage({
-      width: 1.14,
-      depth: 1.14,
+      width: 1.06,
+      depth: 1.06,
       height: 0.036,
       sides: 8,
       bevelSize: 0.01,
@@ -31,17 +30,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       ty: -0.04,
     }),
   ];
-  const somaShellParts = [
-    createChamferedPackage({
-      width: 1.2,
-      depth: 1.2,
-      height: 0.048,
-      sides: 8,
-      bevelSize: 0.014,
-      bevelThickness: 0.012,
-      ty: -0.038,
-    }),
-  ];
+  const somaShellParts = [];
 
   // Sub-Module 0: Center Crossbar Hub
   const innerCrystal = new OctahedronGeometry(0.145, 0);
@@ -92,7 +81,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   const memShellParts = [];
   const bridges: CoplanarBridgeSpec[] = [];
   const triadBanks: EdgeBusBankSpec[] = [
-    { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.56, landingR: 1.0, lanes: 4, subPartId: 0 },
+    { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.5, lanes: 4, subPartId: 0 },
   ];
   const subModuleCenters: [number, number, number][] = [[0, 0.04, 0]];
 
@@ -122,16 +111,6 @@ export function buildStopNeuron(): BuiltStopNeuronData {
         subId
       )
     );
-    for (const lat of [-0.055, 0.055] as const) {
-      const lx = px + Math.cos(a) * lat + Math.sin(a) * 0.085;
-      const lz = pz - Math.sin(a) * lat + Math.cos(a) * 0.085;
-      memCoreParts.push(
-        tagSubPart(
-          createCylindricalPart(0.018, 0.02, 0.075, 14, lx, 0.026, lz, Math.PI / 2),
-          subId
-        )
-      );
-    }
 
     memShellParts.push(
       tagSubPart(
@@ -163,9 +142,8 @@ export function buildStopNeuron(): BuiltStopNeuronData {
 
     triadBanks.push({
       angle: a,
-      traceStartR: 0.42,
-      couplerEdgeR: 0.56,
-      landingR: 1.0,
+      traceStartR: 0.40,
+      couplerEdgeR: 0.5,
       lanes: 4,
       subPartId: subId,
     });
@@ -179,8 +157,6 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
     banks: triadBanks,
     baseY: -0.026,
-    dropY: 0.085,
-    landingRingSides: 8,
   });
 
   const dendriteBusGeo = mergePartsWithUV([
@@ -191,7 +167,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
 
   const smdMatrices = createSmdCapacitorRing(0.37, 0.37, -0.004, 5, 5, 2);
   const bgaMatrices = createBgaBallPerimeter(0.46, 0.46, -0.074, 9, 9);
-  const haloPointsGeo = createLocalSynapticHalo(100, 0.52, 1.28, 101);
+  const haloPointsGeo = createLocalSynapticHalo(26, 0.44, 0.72, 101);
 
   return {
     textureFamily: "photonic-switch",

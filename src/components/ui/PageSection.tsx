@@ -18,10 +18,10 @@ type PageSectionProps = {
 };
 
 const FRAMING_SHELL_CLASSES: Record<SectionFramingMode, string> = {
-  "split-right": "lg:ml-auto lg:w-[56%] max-w-3xl",
-  "split-left": "lg:mr-auto lg:w-[56%] max-w-3xl",
-  "crown-wide": "max-w-4xl mx-auto",
-  "terminal-dock": "max-w-4xl mx-auto",
+  "split-right": "lg:ml-auto lg:w-[62%] xl:w-[60%] max-w-4xl",
+  "split-left": "lg:mr-auto lg:w-[62%] xl:w-[60%] max-w-4xl",
+  "crown-wide": "max-w-5xl mx-auto",
+  "terminal-dock": "max-w-5xl mx-auto",
 };
 
 export function PageSection({

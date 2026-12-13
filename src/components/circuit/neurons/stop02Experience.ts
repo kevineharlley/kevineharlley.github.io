@@ -16,21 +16,21 @@ import {
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // Base low-profile CoWoS-L substrate & interposer (untagged -1)
+  // Compact base CoWoS-L substrate & interposer (no substrate-wide glass shell)
   const somaCoreParts = [
     createChamferedPackage({
-      width: 1.24,
-      depth: 1.02,
+      width: 1.18,
+      depth: 0.96,
       height: 0.036,
-      cornerChamfer: 0.075,
-      pin1Chamfer: 0.05,
+      cornerChamfer: 0.07,
+      pin1Chamfer: 0.045,
       bevelSize: 0.01,
       bevelThickness: 0.008,
       ty: -0.044,
     }),
     createChamferedPackage({
-      width: 1.08,
-      depth: 0.86,
+      width: 1.04,
+      depth: 0.82,
       height: 0.02,
       cornerChamfer: 0.04,
       bevelSize: 0.006,
@@ -38,18 +38,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       ty: -0.012,
     }),
   ];
-  const somaShellParts = [
-    createChamferedPackage({
-      width: 1.3,
-      depth: 1.08,
-      height: 0.052,
-      cornerChamfer: 0.08,
-      pin1Chamfer: 0.055,
-      bevelSize: 0.016,
-      bevelThickness: 0.014,
-      ty: -0.04,
-    }),
-  ];
+  const somaShellParts = [];
 
   // Sub-Module 0: North KPI Crossbar Die
   somaCoreParts.push(
@@ -99,7 +88,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     { x: 0, z: -0.22, width: 0.14, depth: 0.075, y: 0.016, subPartId: 0 },
   ];
   const banks: EdgeBusBankSpec[] = [
-    { angle: Math.PI, traceStartR: 0.32, couplerEdgeR: 0.54, landingR: 1.02, lanes: 4, subPartId: 0 },
+    { angle: Math.PI, traceStartR: 0.32, couplerEdgeR: 0.51, lanes: 4, subPartId: 0 },
   ];
   const subModuleCenters: [number, number, number][] = [[0, 0.04, -0.34]];
 
@@ -165,13 +154,13 @@ export function buildStopNeuron(): BuiltStopNeuronData {
           createChamferedPackage({
             width: 0.082,
             depth: 0.098,
-            height: 0.082,
+            height: 0.056,
             cornerChamfer: 0.01,
             bevelSize: 0.005,
             bevelThickness: 0.005,
             uvMode: "strata-side",
             tx: hbmX,
-            ty: 0.068,
+            ty: 0.052,
             tz: hz,
           }),
           q.id
@@ -182,13 +171,13 @@ export function buildStopNeuron(): BuiltStopNeuronData {
           createChamferedPackage({
             width: 0.118,
             depth: 0.132,
-            height: 0.112,
+            height: 0.078,
             cornerChamfer: 0.014,
             bevelSize: 0.009,
             bevelThickness: 0.009,
             uvMode: "strata-side",
             tx: hbmX,
-            ty: 0.072,
+            ty: 0.055,
             tz: hz,
           }),
           q.id
@@ -207,8 +196,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     banks.push({
       angle: q.bankAngle,
       traceStartR: 0.34,
-      couplerEdgeR: 0.56,
-      landingR: 1.04,
+      couplerEdgeR: 0.51,
       lanes: 4,
       subPartId: q.id,
     });
@@ -222,10 +210,6 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
     banks,
     baseY: -0.032,
-    dropY: 0.085,
-    landingRingSides: 4,
-    landingWidth: 1.9,
-    landingDepth: 2.14,
   });
 
   const dendriteBusGeo = mergePartsWithUV([
@@ -236,10 +220,10 @@ export function buildStopNeuron(): BuiltStopNeuronData {
 
   const smdMatrices = [
     ...createSmdCapacitorRing(0.42, 0.37, 0.012, 10, 4, 2),
-    ...createSmdCapacitorRing(0.59, 0.48, -0.015, 10, 6, 1),
+    ...createSmdCapacitorRing(0.56, 0.45, -0.015, 10, 6, 1),
   ];
-  const bgaMatrices = createBgaBallPerimeter(0.58, 0.46, -0.076, 12, 10);
-  const haloPointsGeo = createLocalSynapticHalo(110, 0.58, 1.36, 202);
+  const bgaMatrices = createBgaBallPerimeter(0.55, 0.44, -0.076, 12, 10);
+  const haloPointsGeo = createLocalSynapticHalo(28, 0.48, 0.76, 202);
 
   return {
     textureFamily: "cowos-accelerator",

@@ -667,7 +667,15 @@ export function triggerHardwarePulseBurst(regionId: BrainRegionId): void {
 }
 
 let activeNavRafId = 0;
+let programmaticNavSettleUntil = 0;
 let activeCleanupInterrupts: (() => void) | null = null;
+
+export function isProgrammaticScrollActive(): boolean {
+  return (
+    activeNavRafId !== 0 ||
+    (typeof performance !== "undefined" && performance.now() < programmaticNavSettleUntil)
+  );
+}
 
 const INTERRUPT_KEYS = new Set([
   "ArrowDown",
@@ -713,6 +721,7 @@ function runScrollNavigation(
 
   const durationMs = 650;
   const startTime = performance.now();
+  programmaticNavSettleUntil = startTime + 200;
 
   const onUserInterrupt = () => {
     cancelActiveScrollAnimation();
@@ -745,6 +754,7 @@ function runScrollNavigation(
     const liveTargetTop = getTargetTop() ?? initialTargetTop;
     const nextY = startY + (liveTargetTop - startY) * eased;
 
+    programmaticNavSettleUntil = now + 200;
     window.scrollTo({ top: nextY, behavior: "instant" });
 
     if (t < 1) {

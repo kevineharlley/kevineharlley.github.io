@@ -25,11 +25,13 @@ import { Vector3 } from "three";
 import { BRAIN_REGIONS } from "@/data/profile";
 import {
   getTransientDiveState,
+  isProgrammaticScrollActive,
   subscribeTransientDive,
   useBrainDiveUi,
   type HoveredSubModulePayload,
 } from "@/lib/brainDiveStore";
 import { useFrameGovernor, useReducedMotion } from "@/lib/themeMotionStore";
+import { computeHeroStageLayout } from "./brainContours";
 import { BrainSiliconStack } from "./BrainSiliconStack";
 import {
   buildFlightCurves,
@@ -142,8 +144,8 @@ function NeuralSplineCameraRig({
     }
   }, [invalidate, isActive]);
 
-  const currentCamRef = useRef(new Vector3(0, 11.4, 8.0));
-  const currentTargetRef = useRef(new Vector3(0, -0.15, 0.22));
+  const currentCamRef = useRef(new Vector3(-6.7, 12.07, 38.3));
+  const currentTargetRef = useRef(new Vector3(0, -0.47, 0.31));
   const subOffsetRef = useRef(new Vector3());
   const pointerRef = useRef({ x: 0, y: 0, active: false });
   const initializedRef = useRef(false);
@@ -194,8 +196,27 @@ function NeuralSplineCameraRig({
           subOffsetRef.current.x,
           subOffsetRef.current.y,
           subOffsetRef.current.z,
-        ]
+        ],
+        size.width,
+        size.height
       );
+      if ("isPerspectiveCamera" in camera && camera.isPerspectiveCamera) {
+        const rawT = Math.max(0, Math.min(1, (dive.continuousStop - 0.08) / 0.5));
+        const heroViewWeight = 1 - rawT * rawT * (3 - 2 * rawT);
+        if (heroViewWeight > 0.001) {
+          const layout = computeHeroStageLayout(size.width, size.height);
+          camera.setViewOffset(
+            size.width,
+            size.height,
+            -layout.dxPx * heroViewWeight,
+            -layout.dyPx * heroViewWeight,
+            size.width,
+            size.height
+          );
+        } else if (camera.view?.enabled) {
+          camera.clearViewOffset();
+        }
+      }
       if (!initializedRef.current || reducedMotion) {
         initializedRef.current = true;
         currentCamRef.current.copy(DESIRED_CAM);
@@ -252,8 +273,28 @@ function NeuralSplineCameraRig({
         subOffsetRef.current.x,
         subOffsetRef.current.y,
         subOffsetRef.current.z,
-      ]
+      ],
+      size.width,
+      size.height
     );
+
+    if ("isPerspectiveCamera" in camera && camera.isPerspectiveCamera) {
+      const rawT = Math.max(0, Math.min(1, (dive.continuousStop - 0.08) / 0.5));
+      const heroViewWeight = 1 - rawT * rawT * (3 - 2 * rawT);
+      if (heroViewWeight > 0.001) {
+        const layout = computeHeroStageLayout(size.width, size.height);
+        camera.setViewOffset(
+          size.width,
+          size.height,
+          -layout.dxPx * heroViewWeight,
+          -layout.dyPx * heroViewWeight,
+          size.width,
+          size.height
+        );
+      } else if (camera.view?.enabled) {
+        camera.clearViewOffset();
+      }
+    }
 
     // Subtle interior pointer-parallax camera shift when viewing sub-cortical neurons
     const interiorWeight = Math.max(
@@ -278,7 +319,10 @@ function NeuralSplineCameraRig({
       currentCamRef.current.copy(DESIRED_CAM);
       currentTargetRef.current.copy(DESIRED_TARGET);
     } else {
-      const smoothTime = 0.16;
+      const fastSync =
+        isProgrammaticScrollActive() ||
+        currentCamRef.current.distanceToSquared(DESIRED_CAM) > 81;
+      const smoothTime = fastSync ? 0.042 : 0.16;
       damp3(currentCamRef.current, DESIRED_CAM, smoothTime, delta);
       damp3(currentTargetRef.current, DESIRED_TARGET, smoothTime, delta);
     }
@@ -373,7 +417,7 @@ export function ChipScene({
             dpr={isMobile ? [1, 1.25] : [1, 1.75]}
             eventSource={eventSource}
             eventPrefix="client"
-            camera={{ position: [0, 11.4, 8.0], fov: 42, near: 0.08, far: 100 }}
+            camera={{ position: [-6.7, 12.07, 38.3], fov: 42, near: 0.08, far: 180 }}
             gl={{
               antialias: false,
               alpha: true,

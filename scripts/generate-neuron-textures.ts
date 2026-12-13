@@ -4,6 +4,7 @@
 //   • cowos-accelerator-{mask,normal}.webp
 //   • npu-signal-{mask,normal}.webp
 //   • rt-vcache-{mask,normal}.webp
+//   • ouroboros-cpu-{mask,normal}.webp
 // None of these assets are fetched at scrollY = 0; they stream lazily on scroll.
 
 import { mkdir, stat } from "node:fs/promises";
@@ -17,7 +18,8 @@ export type NeuronTextureFamily =
   | "photonic-switch"
   | "cowos-accelerator"
   | "npu-signal"
-  | "rt-vcache";
+  | "rt-vcache"
+  | "ouroboros-cpu";
 
 interface FamilyChannels {
   rHeightSvg: string; // Primary raised blocks / compute cells
@@ -214,6 +216,85 @@ function buildRtVcacheFamily(s = MAP_SIZE): FamilyChannels {
   };
 }
 
+function buildOuroborosCpuFamily(s = MAP_SIZE): FamilyChannels {
+  const c = s * 0.5;
+  const rParts: string[] = [
+    // Outer LGA CPU package bezel + stepped IHS rim + E/W IHS ear tabs
+    `<rect x="16" y="16" width="${s - 32}" height="${s - 32}" rx="26" fill="none" stroke="#969696" stroke-width="5" />`,
+    `<rect x="54" y="54" width="${s - 108}" height="${s - 108}" rx="34" fill="none" stroke="#dcdcdc" stroke-width="4" />`,
+    `<rect x="34" y="${c - 64}" width="22" height="128" rx="4" fill="#a0a0a0" />`,
+    `<rect x="${s - 56}" y="${c - 64}" width="22" height="128" rx="4" fill="#a0a0a0" />`,
+    // Bi-hemispheric miniature cerebral cortex relief with open central longitudinal fissure
+    `<path d="M ${c - 12} 128 C ${c - 58} 122, ${c - 108} 152, ${c - 118} 204 C ${c - 134} 248, ${c - 126} 308, ${c - 98} 348 C ${c - 72} 378, ${c - 34} 382, ${c - 12} 368 Z" fill="#9a9a9a" stroke="#ffffff" stroke-width="4" />`,
+    `<path d="M ${c + 12} 128 C ${c + 58} 122, ${c + 108} 152, ${c + 118} 204 C ${c + 134} 248, ${c + 126} 308, ${c + 98} 348 C ${c + 72} 378, ${c + 34} 382, ${c + 12} 368 Z" fill="#9a9a9a" stroke="#ffffff" stroke-width="4" />`,
+    // Tucked posterior striated mini-cerebellum
+    `<ellipse cx="${c}" cy="390" rx="58" ry="22" fill="#828282" stroke="#e4e4e4" stroke-width="3" />`,
+  ];
+
+  // Curved internal gyral ridge arcs across both mini-hemispheres
+  for (const sign of [-1, 1] as const) {
+    for (let g = 0; g < 4; g++) {
+      const yOff = 166 + g * 50;
+      const xIn = c + sign * 24;
+      const xOut = c + sign * (96 - g * 6);
+      rParts.push(
+        `<path d="M ${xIn} ${yOff} Q ${c + sign * 64} ${yOff - 16} ${xOut} ${yOff + 10}" fill="none" stroke="#e8e8e8" stroke-width="3" stroke-linecap="round" />`
+      );
+    }
+  }
+
+  const gParts: string[] = [];
+  const bParts: string[] = [
+    // Prominent Pin-1 fiducial triangle at NW corner + central thalamic spark ring
+    `<polygon points="28,28 62,28 28,62" fill="#ffffff" />`,
+    `<circle cx="${c}" cy="${c - 8}" r="14" fill="none" stroke="#ffffff" stroke-width="2.5" />`,
+  ];
+
+  // 45° radial PCB bus traces fanning from mini-brain to 4 cardinal quad-channel LGA pad banks
+  for (const [bx, by, w, h] of [
+    [c - 92, 22, 184, 24],
+    [c - 92, s - 46, 184, 24],
+    [22, c - 92, 24, 184],
+    [s - 46, c - 92, 24, 184],
+  ] as const) {
+    gParts.push(`<rect x="${bx}" y="${by}" width="${w}" height="${h}" rx="4" fill="none" stroke="#e0e0e0" stroke-width="2" />`);
+    for (let k = 0; k < 8; k++) {
+      const px = w > h ? bx + 12 + k * 22 : bx + 5;
+      const py = w > h ? by + 5 : by + 12 + k * 22;
+      gParts.push(`<rect x="${px}" y="${py}" width="${w > h ? 10 : 14}" height="${w > h ? 14 : 10}" fill="#dcdcdc" />`);
+      bParts.push(`<circle cx="${px + 5}" cy="${py + 5}" r="2.1" fill="#ffffff" />`);
+    }
+  }
+
+  // Radial 45° bus arteries & gyral synaptic sparks
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const x1 = c + Math.cos(a) * 96;
+    const y1 = c + Math.sin(a) * 116;
+    const x2 = c + Math.cos(a) * 212;
+    const y2 = c + Math.sin(a) * 212;
+    gParts.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e4e4e4" stroke-width="1.8" />`);
+    bParts.push(`<circle cx="${(c + Math.cos(a) * 154).toFixed(1)}" cy="${(c + Math.sin(a) * 164).toFixed(1)}" r="2.5" fill="#ffffff" />`);
+  }
+
+  for (const sign of [-1, 1] as const) {
+    for (let g = 0; g < 4; g++) {
+      const sy = 164 + g * 50;
+      const sx = c + sign * (52 + (g % 2) * 22);
+      gParts.push(
+        `<line x1="${c + sign * 18}" y1="${sy}" x2="${c + sign * 86}" y2="${sy + 8}" stroke="#ffffff" stroke-width="1.8" />`
+      );
+      bParts.push(`<circle cx="${sx}" cy="${sy}" r="2.8" fill="#ffffff" />`);
+    }
+  }
+
+  return {
+    rHeightSvg: wrapSvg(rParts.join("\n  "), s),
+    gTraceSvg: wrapSvg(gParts.join("\n  "), s),
+    bSparkSvg: wrapSvg(bParts.join("\n  "), s),
+  };
+}
+
 function buildSobelNormalBuffer(heightBuf: Buffer, size = MAP_SIZE): Buffer {
   const normalRgb = Buffer.alloc(size * size * 3);
   const strength = 2.4;
@@ -263,6 +344,7 @@ export async function generateNeuronTextures(): Promise<void> {
     { name: "cowos-accelerator", channels: buildCowosAcceleratorFamily(MAP_SIZE) },
     { name: "npu-signal", channels: buildNpuSignalFamily(MAP_SIZE) },
     { name: "rt-vcache", channels: buildRtVcacheFamily(MAP_SIZE) },
+    { name: "ouroboros-cpu", channels: buildOuroborosCpuFamily(MAP_SIZE) },
   ];
 
   for (const fam of families) {

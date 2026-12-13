@@ -52,7 +52,7 @@ export function ProjectCard({
         data-sub-module={subModuleId}
         data-sub-active={isSubActive ? "true" : undefined}
         data-open={isOpen ? "true" : undefined}
-        className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-5 sm:p-7 flex flex-col gap-5 transition-all duration-300`}
+        className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl p-6 sm:p-8 flex flex-col gap-5 transition-all duration-300`}
       >
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-subtle pb-4">
@@ -80,20 +80,20 @@ export function ProjectCard({
       {/* Vertical Editorial Stack: 2-Up Problem & Outcome -> Full-Width System Blueprint */}
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-lg bg-surface-inset/40 p-4 space-y-1.5">
+          <div className="rounded-lg bg-surface-inset/40 p-4 sm:p-5 space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-fg-muted">
               Problem &amp; Constraints
             </div>
-            <p className="text-sm text-fg leading-relaxed">{problemConstraints}</p>
+            <p className="text-sm sm:text-[15px] text-fg leading-relaxed">{problemConstraints}</p>
           </div>
 
-          <div className={`rounded-lg ${ACCENT_BG_SOFT[accent]} p-4 space-y-1.5`}>
+          <div className={`rounded-lg ${ACCENT_BG_SOFT[accent]} p-4 sm:p-5 space-y-1.5`}>
             <div
               className={`text-[11px] font-mono uppercase tracking-[0.16em] ${ACCENT_TEXT[accent]}`}
             >
               Outcome
             </div>
-            <p className="text-sm text-fg-strong leading-relaxed">{outcome}</p>
+            <p className="text-sm sm:text-[15px] text-fg-strong leading-relaxed">{outcome}</p>
           </div>
         </div>
 
@@ -144,7 +144,7 @@ export function ProjectCard({
         >
           <ul className="space-y-2">
             {decisions.map((decision, idx) => (
-              <li key={idx} className="text-fg text-sm leading-relaxed flex gap-2">
+              <li key={idx} className="text-fg text-sm sm:text-[15px] leading-relaxed flex gap-2">
                 <span aria-hidden="true" className={`${ACCENT_TEXT[accent]} shrink-0`}>
                   ▸
                 </span>

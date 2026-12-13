@@ -52,7 +52,7 @@ export function WorkExperience() {
             <div
               key={kpi.id}
               data-ui-surface
-              className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[kpi.accent]} rounded-lg px-3.5 py-3 flex flex-col justify-between gap-1`}
+              className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[kpi.accent]} rounded-lg px-4 py-3.5 flex flex-col justify-between gap-1`}
             >
               <span
                 className={`text-lg sm:text-xl font-semibold tracking-tight font-mono tabular-telemetry ${ACCENT_TEXT[kpi.accent]}`}
@@ -128,7 +128,7 @@ export function WorkExperience() {
               setHoveredSubModule({ regionId: "frontal", index: 4, source: "2d" })
             }
             onMouseLeave={() => setHoveredSubModule(null)}
-            className="pointer-events-auto chip-card rounded-xl p-4 sm:p-5"
+            className="pointer-events-auto chip-card rounded-xl p-5 sm:p-7"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">

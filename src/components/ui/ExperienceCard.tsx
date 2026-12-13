@@ -51,7 +51,7 @@ export function ExperienceCard({
         data-sub-active={isSubActive ? "true" : undefined}
         data-open={isOpen ? "true" : undefined}
         className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[accent]} ${ACCENT_GLOW[accent]} rounded-xl flex flex-col gap-3.5 text-left transition-all duration-300 w-full relative ${
-          isPrimary ? "p-5 sm:p-6 shadow-md" : "p-4 sm:p-5"
+          isPrimary ? "p-6 sm:p-8 shadow-md" : "p-5 sm:p-6"
         }`}
       >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -77,7 +77,7 @@ export function ExperienceCard({
           <div className="min-w-0">
             <h3
               className={`font-semibold text-fg-strong ${
-                isPrimary ? "text-base sm:text-lg" : "text-base"
+                isPrimary ? "text-lg sm:text-xl" : "text-base sm:text-lg"
               }`}
             >
               {company}
@@ -108,7 +108,7 @@ export function ExperienceCard({
         </p>
       )}
 
-      <p className="text-fg text-sm leading-relaxed">{summary}</p>
+      <p className="text-fg text-sm sm:text-[15px] leading-relaxed">{summary}</p>
 
       {details.length > 0 && (
         <div className="pt-1 flex items-center justify-between gap-3">
@@ -132,7 +132,7 @@ export function ExperienceCard({
         >
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5">
             {details.map((item, idx) => (
-              <li key={idx} className="text-fg text-sm leading-relaxed flex gap-2">
+              <li key={idx} className="text-fg text-sm sm:text-[15px] leading-relaxed flex gap-2">
                 <span aria-hidden="true" className={`${ACCENT_TEXT[accent]} shrink-0`}>
                   ▸
                 </span>

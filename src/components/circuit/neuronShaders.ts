@@ -188,7 +188,7 @@ export function createSiliconCoreShaderParams(opts: {
         vec3 maskSample = texture2D(uMaskMap, vUv).rgb;
 
         vec3 N = normalize(
-          vWorldNormal + vec3(nSample.x * 0.72, 0.0, nSample.y * 0.72) * planarTopGate
+          vWorldNormal + vec3(nSample.x * 0.58, 0.0, nSample.y * 0.58) * planarTopGate
         );
         vec3 toCam = cameraPosition - vWorldPos;
         float camDist = length(toCam);
@@ -337,13 +337,13 @@ export function createCrystalShellShaderParams(opts: {
           vec3 rimReflect = mix(normalizeAnodizedAlloy(uSecondary), normalizeAnodizedAlloy(uAccent), 0.55) *
             (fresnel * 0.52 + env.y * 0.28 + bevelGlint * 0.48 + maskSpark * 0.22);
 
-          vec3 backColor = (beerTint * (0.72 + uHover * 0.22) + rimReflect * mix(1.0, 0.72, uIsLight)) * subGain;
+          vec3 backColor = (beerTint * (0.48 + uHover * 0.22) + rimReflect * mix(1.08, 0.78, uIsLight)) * subGain;
           float alpha = computeCrystalShellAlpha(
-            env.y * 0.55,
+            env.y * 0.45,
             fresnel,
             bevelGlint,
-            0.16,
-            0.22,
+            0.07,
+            0.12,
             1.0,
             uIsLight,
             vis
@@ -419,14 +419,14 @@ export function createCrystalShellShaderParams(opts: {
         // Tex Read #1: Sobel micro-normal on horizontal crystal table
         vec3 nSample = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
         vec3 N = normalize(
-          vWorldNormal + vec3(nSample.x * 0.62, 0.0, nSample.y * 0.62) * planarTopGate
+          vWorldNormal + vec3(nSample.x * 0.46, 0.0, nSample.y * 0.46) * planarTopGate
         );
 
         vec3 toCam = cameraPosition - vWorldPos;
         float camDist = length(toCam);
         vec3 V = toCam / max(1e-4, camDist);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 3.4);
+        float fresnel = pow(1.0 - ndv, 3.0);
 
         float drift = (1.0 - uReducedMotion) * uTime * 0.16;
         vec2 env = evalStudioLiquidEnv(reflect(-V, N), drift);
@@ -479,22 +479,22 @@ export function createCrystalShellShaderParams(opts: {
         float burstRing = exp(-pow((r - (1.0 - uBurst) * 0.9) * 6.5, 2.0)) * uBurst;
 
         float edgeHighlightBoost = 1.0 + subMatch * uSubPartFocus * 0.55;
-        // Keep flat troughs < 0.85 so only specular crests & diamond bevels trigger Bloom (> 1.05)
-        vec3 specCrest = mix(alloyAccent, vec3(1.48, 1.46, 1.54), 0.72) *
-          pow(env.y, 1.4) * mix(0.62, 0.24, uIsLight) * edgeHighlightBoost;
-        vec3 bevelFire = mix(alloyAccent, vec3(1.52, 1.48, 1.55), 0.65) *
-          bevelGlint * (0.72 + uHover * 0.48) * mix(1.0, 0.58, uIsLight) * edgeHighlightBoost;
-        vec3 rimGlow = mix(dichroicCore, alloyAccent, 0.5) *
-          fresnel * (0.34 + uHover * 0.44 + uFocus * 0.16) * mix(1.0, 0.55, uIsLight) * edgeHighlightBoost;
+        // Tron & diamond clear-crystal: calm flat tables, high-fire chamfered bevel & Fresnel outlines
+        vec3 specCrest = mix(alloyAccent, vec3(1.18, 1.16, 1.22), 0.60) *
+          pow(env.y, 1.5) * mix(0.38, 0.18, uIsLight) * edgeHighlightBoost;
+        vec3 bevelFire = mix(alloyAccent, vec3(1.48, 1.46, 1.55), 0.64) *
+          bevelGlint * (0.88 + uHover * 0.46) * mix(1.0, 0.58, uIsLight) * edgeHighlightBoost;
+        vec3 rimGlow = mix(dichroicCore, alloyAccent, 0.52) *
+          fresnel * (0.56 + uHover * 0.48 + uFocus * 0.20) * mix(1.0, 0.62, uIsLight) * edgeHighlightBoost;
 
         vec3 causticTint = mix(alloyAccent, dichroicCore, 0.35);
         vec3 internalDisp =
-          (cauchyCaustic * mix(causticTint, vec3(1.22), 0.45) * (0.45 + radialWave * 0.40 * uVoiceEnergy) +
-          strataDisp * mix(alloyAccent, dichroicCore, 0.42) * (0.44 + 0.32 * uVoiceEnergy)) * subGain;
+          (cauchyCaustic * mix(causticTint, vec3(1.22), 0.45) * (0.38 + radialWave * 0.36 * uVoiceEnergy) +
+          strataDisp * mix(alloyAccent, dichroicCore, 0.42) * (0.42 + 0.32 * uVoiceEnergy)) * subGain;
 
         vec3 troughSurface = mix(
-          liquidMetal * 0.55 + beerTint * 0.52,
-          beerTint * 0.85 + liquidMetal * 0.32,
+          liquidMetal * 0.24 + beerTint * 0.36,
+          beerTint * 0.68 + liquidMetal * 0.24,
           uIsLight
         ) * mix(1.0, subGain, isTagged * 0.75);
         vec3 finalColor =
@@ -509,8 +509,8 @@ export function createCrystalShellShaderParams(opts: {
           env.y,
           fresnel,
           bevelGlint,
-          0.11,
-          0.19,
+          0.045,
+          0.095,
           0.0,
           uIsLight,
           vis
@@ -688,31 +688,31 @@ export function createDendriteTraceShaderParams(opts: {
           return;
         }
 
-        // Translucent Crystal Ribbon Cladding (0.22 Dark / 0.30 Light troughs, 0.86 Fresnel/crest, Cauchy sheen)
-        float cauchyEdge = pow(fresnel, 1.15);
+        // Translucent Clear-Diamond Ribbon Cladding (0.08 Dark / 0.14 Light troughs, crisp Fresnel/Cauchy edge)
+        float cauchyEdge = pow(fresnel, 1.05);
         vec3 cauchySheen = vec3(
-          smoothstep(0.15, 0.85, cauchyEdge + env.y * 0.35),
-          smoothstep(0.22, 0.92, cauchyEdge + env.x * 0.22),
-          smoothstep(0.28, 0.96, cauchyEdge + env.y * 0.45)
-        ) * mix(alloyAccent, dichroicRim, 0.55) * 0.42 * subGain;
+          smoothstep(0.12, 0.82, cauchyEdge + env.y * 0.35),
+          smoothstep(0.18, 0.90, cauchyEdge + env.x * 0.22),
+          smoothstep(0.24, 0.94, cauchyEdge + env.y * 0.45)
+        ) * mix(alloyAccent, dichroicRim, 0.55) * 0.56 * subGain;
 
-        vec3 beerClad = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.32, fresnel, uIsLight) *
+        vec3 beerClad = evalBeerLambertCrystalTint(uAccent, uSecondary, 0.28, fresnel, uIsLight) *
           mix(1.0, subGain, isTagged * 0.65);
-        vec3 specCrest = vec3(1.36, 1.38, 1.44) * pow(env.y, 1.3) * mix(0.65, 0.35, uIsLight) *
+        vec3 specCrest = vec3(1.32, 1.35, 1.42) * pow(env.y, 1.35) * mix(0.55, 0.30, uIsLight) *
           (1.0 + subMatch * uSubPartFocus * 0.45);
         vec3 color =
-          beerClad * 0.68 +
+          beerClad * 0.42 +
           cauchySheen +
           specCrest +
-          mix(alloyAccent, vec3(1.38), 0.40) * (stepPulse * 0.72 + etchedStep * 0.24) * gain +
-          mix(alloyAccent, vec3(1.44), 0.45) * tipPrism * (0.48 + uStepArrival * 0.58) * gain;
+          mix(alloyAccent, vec3(1.42), 0.40) * (stepPulse * 0.78 + etchedStep * 0.28) * gain +
+          mix(alloyAccent, vec3(1.48), 0.45) * tipPrism * (0.50 + uStepArrival * 0.58) * gain;
 
         float alpha = computeCrystalShellAlpha(
           env.y,
           fresnel,
           bevelGlint,
-          0.22,
-          0.30,
+          0.08,
+          0.14,
           0.0,
           uIsLight,
           vis
@@ -878,7 +878,7 @@ export function createSynapticHaloPointShaderParams(opts: {
         vec3 pos = position;
         pos.y += sin(uTime * 1.4 + aPhase * 6.28318) * 0.035;
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-        gl_PointSize = clamp((24.0 * uPixelRatio) / max(0.8, -mv.z), 2.0, 11.0);
+        gl_PointSize = clamp((16.5 * uPixelRatio) / max(0.8, -mv.z), 1.8, 6.8);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -896,10 +896,10 @@ export function createSynapticHaloPointShaderParams(opts: {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
         float glow = smoothstep(0.5, 0.05, d);
-        vec3 darkCol = mix(uAccent, uQuaternary, vPhase * 0.45) * 1.3;
-        vec3 lightInk = mix(uAccent * 0.72, uQuaternary * 0.64, vPhase * 0.45);
+        vec3 darkCol = mix(uAccent, uQuaternary, vPhase * 0.45) * 1.12;
+        vec3 lightInk = mix(uAccent * 0.66, uQuaternary * 0.58, vPhase * 0.45);
         vec3 finalCol = mix(darkCol, lightInk, uIsLight);
-        float alpha = glow * vPulse * mix(0.85, 0.78, uIsLight) * uReveal * uNodeReveal;
+        float alpha = glow * vPulse * mix(0.52, 0.40, uIsLight) * uReveal * uNodeReveal;
         gl_FragColor = vec4(finalCol, alpha);
       }
     `,
@@ -1271,6 +1271,8 @@ export function createBackplaneLatticeShaderParams(
       uTime: { value: 0 },
       uBarPos: { value: 0 },
       uReveal: { value: 0 },
+      uTransitBoost: { value: 0 },
+      uCollateralPulse: { value: 0 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
       uPrimary: { value: new Color(palette.primary) },
       uSecondary: { value: new Color(palette.secondary) },
@@ -1295,6 +1297,8 @@ export function createBackplaneLatticeShaderParams(
       uniform float uTime;
       uniform float uBarPos;
       uniform float uReveal;
+      uniform float uTransitBoost;
+      uniform float uCollateralPulse;
       uniform float uIsLight;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
@@ -1306,9 +1310,8 @@ export function createBackplaneLatticeShaderParams(
 
       void main() {
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(22.0, 3.0, camDist);
-        float corridorZ = smoothstep(-4.4, -1.8, vWorldPos.z) * smoothstep(24.5, 20.5, vWorldPos.z);
-        float lateralFade = smoothstep(6.6, 3.6, abs(vWorldPos.x));
+        float distFade = smoothstep(26.0, 2.2, camDist);
+        float cranialEnv = 1.0 - smoothstep(0.78, 1.05, length(vec3(vWorldPos.x / 6.4, (vWorldPos.y - 0.6) / 4.2, vWorldPos.z / 7.4)));
 
         // Deterministic lane hash selects emerald / amber / violet cascade channel
         float laneHash = fract(
@@ -1330,18 +1333,27 @@ export function createBackplaneLatticeShaderParams(
         else if (laneHash > 0.33) pulseHue = violet;
 
         float siliconSheen = 0.72 + 0.28 * sin(vWorldPos.z * 1.4 + abs(vWorldPos.x) * 2.1);
-        vec3 siliconBase = mix(vec3(0.08, 0.10, 0.14), uQuaternary * 0.78, 0.55) * siliconSheen;
-        vec3 darkCol = mix(siliconBase, mix(pulseHue, vec3(1.22), matrixHead * 0.32), wave * 0.88);
+        vec3 siliconBase = mix(vec3(0.06, 0.07, 0.10), uQuaternary * 0.48, 0.42) * siliconSheen;
+        float pulseMix = clamp(wave * (0.50 + 0.32 * uTransitBoost) + uCollateralPulse * 0.22 * uTransitBoost, 0.0, 1.0);
+        vec3 darkCol = mix(siliconBase * 0.62, pulseHue * (0.58 + 0.34 * uTransitBoost), pulseMix);
 
-        vec3 lightDraftInk = mix(uQuaternary, uSecondary, 0.24) * 0.48;
-        vec3 lightPulseInk = mix(lightDraftInk, pulseHue * 0.62, wave * 0.68);
+        vec3 lightDraftInk = mix(uQuaternary, uSecondary, 0.24) * 0.42;
+        vec3 lightPulseInk = mix(lightDraftInk, pulseHue * 0.58, pulseMix);
         vec3 col = mix(darkCol, lightPulseInk, uIsLight);
 
-        float envelope = distFade * corridorZ * lateralFade * uReveal;
-        float darkAlpha = (0.12 + wave * 0.34) * envelope;
-        float lightAlpha = (0.05 + wave * 0.06) * envelope;
+        float envelope = distFade * cranialEnv * uReveal;
+        float darkAlpha = mix(
+          0.045 + wave * 0.055,
+          0.13 + wave * 0.22 + uCollateralPulse * 0.08,
+          uTransitBoost
+        ) * envelope;
+        float lightAlpha = mix(
+          0.028 + wave * 0.032,
+          0.065 + wave * 0.09 + uCollateralPulse * 0.04,
+          uTransitBoost
+        ) * envelope;
         float alpha = mix(darkAlpha, lightAlpha, uIsLight);
-        if (alpha < 0.005) discard;
+        if (alpha < 0.004) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -1361,6 +1373,8 @@ export function createBackplaneViaPointShaderParams(
       uTime: { value: 0 },
       uBarPos: { value: 0 },
       uReveal: { value: 0 },
+      uTransitBoost: { value: 0 },
+      uCollateralPulse: { value: 0 },
       uPixelRatio: { value: 1.5 },
       uIsLight: { value: palette.isLight ? 1 : 0 },
       uQuaternary: { value: new Color(palette.quaternary) },
@@ -1381,7 +1395,7 @@ export function createBackplaneViaPointShaderParams(
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPos.xyz;
         vec4 mv = viewMatrix * worldPos;
-        gl_PointSize = clamp((20.0 * uPixelRatio) / max(1.0, -mv.z), 2.5, 9.5);
+        gl_PointSize = clamp((10.0 * uPixelRatio) / max(1.0, -mv.z), 1.5, 4.2);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -1389,6 +1403,8 @@ export function createBackplaneViaPointShaderParams(
       uniform float uTime;
       uniform float uBarPos;
       uniform float uReveal;
+      uniform float uTransitBoost;
+      uniform float uCollateralPulse;
       uniform float uIsLight;
       uniform vec3 uQuaternary;
       uniform vec3 uSecondary;
@@ -1408,7 +1424,8 @@ export function createBackplaneViaPointShaderParams(
         float shape = max(outerRing * 0.85, centerPad);
 
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(20.0, 2.8, camDist);
+        float distFade = smoothstep(26.0, 2.2, camDist);
+        float cranialEnv = 1.0 - smoothstep(0.78, 1.05, length(vec3(vWorldPos.x / 6.4, (vWorldPos.y - 0.6) / 4.2, vWorldPos.z / 7.4)));
         float drivePhase = uBarPos + uTime * 0.08;
         float pulse = 0.52 + 0.48 * pow(0.5 + 0.5 * sin(drivePhase * 6.28318 + vViaPhase * 6.28318), 3.0);
 
@@ -1420,7 +1437,8 @@ export function createBackplaneViaPointShaderParams(
         vec3 lightCol = mix(uQuaternary * 0.55, hue * 0.62, 0.45);
         vec3 col = mix(darkCol, lightCol, uIsLight);
 
-        float alpha = shape * pulse * distFade * mix(0.54, 0.22, uIsLight) * uReveal;
+        float transitGain = mix(1.0, 2.6 + uCollateralPulse * 0.85, uTransitBoost);
+        float alpha = shape * pulse * distFade * cranialEnv * mix(0.12, 0.07, uIsLight) * transitGain * uReveal;
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
       }

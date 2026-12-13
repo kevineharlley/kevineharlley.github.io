@@ -9,6 +9,7 @@ import type { Accent, TechGroup } from "@/data/types";
 import {
   ACCENT_BG_SOFT,
   ACCENT_BORDER,
+  ACCENT_CHIP_BORDER,
   ACCENT_GLOW_TEXT,
   ACCENT_TEXT,
 } from "@/lib/accent";
@@ -56,7 +57,7 @@ export function SkillsGrid() {
       {/* 5-Domain Filter Bar */}
       <fieldset
         data-ui-surface
-        className="pointer-events-auto inline-flex flex-wrap gap-2 border-0 p-2 -m-2 rounded-2xl neural-readability-scrim"
+        className="pointer-events-auto inline-flex flex-wrap gap-2 border-0 p-2.5 sm:p-3 rounded-2xl chip-card"
       >
         <legend className="sr-only">Filter technical stack by domain</legend>
         <FilterPill
@@ -96,16 +97,14 @@ export function SkillsGrid() {
                 onMouseLeave={() => setHoveredSubModule(null)}
               >
                 <section
+                  data-ui-surface
                   aria-labelledby={`tech-domain-${group}`}
                   data-sub-module={`temporal:${domainIdx}`}
                   data-sub-accent={meta.accent}
                   data-sub-active={active ? "true" : undefined}
-                  className="border-t border-border-subtle rounded-xl pt-5 px-3.5 pb-2 -mx-3.5 space-y-4"
+                  className={`pointer-events-auto chip-card ${ACCENT_CHIP_BORDER[meta.accent]} rounded-xl p-6 sm:p-8 space-y-5`}
                 >
-                <div
-                  data-ui-surface
-                  className="pointer-events-auto inline-flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 w-full rounded-xl px-3 py-2 -mx-3 neural-readability-scrim"
-                >
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 w-full pb-3 border-b border-border-subtle">
                   <div>
                     <h3
                       id={`tech-domain-${group}`}

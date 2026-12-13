@@ -10,7 +10,6 @@ import {
   Float32BufferAttribute,
   LatheGeometry,
   Matrix4,
-  Quaternion,
   Shape,
   TorusGeometry,
   Vector2,
@@ -445,10 +444,8 @@ export interface EdgeBusBankSpec {
   angle: number;
   /** Distance from chip center to trace start on substrate. */
   traceStartR: number;
-  /** Distance from chip center where the CPO coupler inner wall butts flush against outer crystal shell. */
+  /** Distance from chip center where the CPO coupler inner wall butts flush against outer substrate edge. */
   couplerEdgeR: number;
-  /** Distance from chip center where the laminar crystal ribbon docks onto the perimeter landing manifold. */
-  landingR: number;
   /** Number of parallel equidistant lanes per bank (default 4). */
   lanes?: number;
   /** Optional sub-module index for 1-to-1 hardware/UI bidirectional highlighting. */
@@ -458,82 +455,7 @@ export interface EdgeBusBankSpec {
 export interface EdgeBusManifoldOptions {
   banks: EdgeBusBankSpec[];
   baseY?: number;
-  dropY?: number;
   tracePitch?: number;
-  ribbonPitch?: number;
-  includeLandingRing?: boolean;
-  landingRingSides?: number;
-  landingWidth?: number;
-  landingDepth?: number;
-}
-
-const UP_AXIS = new Vector3(0, 1, 0);
-const TMP_ORIENT_QUAT = new Quaternion();
-
-function buildChamferedLandingRing(opts: {
-  width: number;
-  depth: number;
-  rimWidth: number;
-  height: number;
-  y: number;
-  sides: number;
-}): BufferGeometry {
-  const { width, depth, rimWidth, height, y, sides } = opts;
-  const hw = width * 0.5;
-  const hd = depth * 0.5;
-  const innerW = Math.max(0.1, width - rimWidth * 2);
-  const innerD = Math.max(0.1, depth - rimWidth * 2);
-
-  const outer =
-    sides > 4
-      ? buildPolygonShape(hw, hd, sides)
-      : buildRoundedRectShape(width, depth, Math.min(width, depth) * 0.1, 0);
-
-  // Inner hole must wind clockwise (opposite outer CCW)
-  const hole = new Shape();
-  if (sides > 4) {
-    const ihw = innerW * 0.5;
-    const ihd = innerD * 0.5;
-    for (let i = sides - 1; i >= 0; i--) {
-      const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
-      const px = Math.cos(a) * ihw;
-      const py = Math.sin(a) * ihd;
-      if (i === sides - 1) hole.moveTo(px, py);
-      else hole.lineTo(px, py);
-    }
-    hole.closePath();
-  } else {
-    const ihw = innerW * 0.5;
-    const ihd = innerD * 0.5;
-    const c = Math.min(Math.min(innerW, innerD) * 0.09, ihw * 0.4, ihd * 0.4);
-    hole.moveTo(-ihw + c, -ihd);
-    hole.lineTo(-ihw, -ihd + c);
-    hole.lineTo(-ihw, ihd - c);
-    hole.lineTo(-ihw + c, ihd);
-    hole.lineTo(ihw - c, ihd);
-    hole.lineTo(ihw, ihd - c);
-    hole.lineTo(ihw, -ihd + c);
-    hole.lineTo(ihw - c, -ihd);
-    hole.closePath();
-  }
-  outer.holes.push(hole);
-
-  const extrudeDepth = Math.max(0.006, height - 0.004);
-  const raw = new ExtrudeGeometry(outer, {
-    depth: extrudeDepth,
-    bevelEnabled: true,
-    bevelSize: 0.0025,
-    bevelThickness: 0.002,
-    bevelSegments: 2,
-    curveSegments: 4,
-  });
-  raw.rotateX(-Math.PI / 2);
-  raw.translate(0, y - extrudeDepth * 0.5, 0);
-
-  const geo = raw.toNonIndexed();
-  raw.dispose();
-  geo.computeVertexNormals();
-  return setConstantUv(geo, 0.5, 0.41);
 }
 
 export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
@@ -543,21 +465,12 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
   const {
     banks,
     baseY = -0.028,
-    dropY = 0.085,
     tracePitch = 0.018,
-    ribbonPitch = 0.016,
-    includeLandingRing = true,
-    landingRingSides = 8,
-    landingWidth,
-    landingDepth,
   } = opts;
 
   const busParts: BufferGeometry[] = [];
   const ribbonParts: BufferGeometry[] = [];
-  const couplerDepth = 0.044;
-  const landingY = baseY - dropY;
-
-  let maxLandingR = 0;
+  const couplerDepth = 0.032;
 
   for (let b = 0; b < banks.length; b++) {
     const bank = banks[b];
@@ -573,17 +486,11 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
     const maybeTag = <T extends BufferGeometry>(g: T): T =>
       subId >= 0 ? tagSubPart(g, subId) : g;
     const couplerCenterR = bank.couplerEdgeR + couplerDepth * 0.5;
-    const couplerExitR = bank.couplerEdgeR + couplerDepth;
     const couplerInR = bank.couplerEdgeR - 0.003;
-    const traceSpan = Math.max(0.06, couplerInR - bank.traceStartR);
-    const fiberSpan = Math.max(0.14, bank.landingR - couplerExitR);
+    const traceSpan = Math.max(0.05, couplerInR - bank.traceStartR);
     const traceY = baseY + 0.003;
 
-    if (bank.landingR > maxLandingR) {
-      maxLandingR = bank.landingR;
-    }
-
-    // 1. Equidistant 45°-filleted octilinear copper trace highway (`vUv.y ∈ [0.08, 0.22]`)
+    // 1. Compact on-substrate 45°-filleted octilinear copper trace highway (`vUv.y ∈ [0.08, 0.22]`)
     for (let l = 0; l < lanes; l++) {
       const rel = l - laneMid;
       const innerLat = rel * (tracePitch * 0.72);
@@ -634,26 +541,26 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
 
       busParts.push(
         maybeTag(
-          buildTaperedTube(traceCurve, 12, 6, 0.0036, 0.0034, 0.0, 1.0, 0.08, 0.22)
+          buildTaperedTube(traceCurve, 10, 6, 0.0034, 0.0032, 0.0, 1.0, 0.08, 0.22)
         )
       );
 
-      const startPad = new CylinderGeometry(0.0068, 0.0076, 0.0035, 10);
+      const startPad = new CylinderGeometry(0.0064, 0.0072, 0.0035, 10);
       startPad.translate(pStart.x, traceY, pStart.z);
       busParts.push(maybeTag(setConstantUv(startPad, 0.12, 0.14)));
 
-      const couplerPad = new CylinderGeometry(0.0062, 0.0070, 0.0035, 10);
+      const couplerPad = new CylinderGeometry(0.006, 0.0068, 0.0035, 10);
       couplerPad.translate(pEnd.x, traceY, pEnd.z);
       busParts.push(maybeTag(setConstantUv(couplerPad, 0.88, 0.14)));
     }
 
-    // 2. Flush Edge-Mounted CPO Optical Coupler Block (`vUv.y ∈ [0.35, 0.46]`)
-    const couplerWidth = Math.max(0.085, (lanes - 1) * Math.max(tracePitch, ribbonPitch) + 0.036);
+    // 2. Flush Edge-Mounted CPO Optical Transceiver Block (`vUv.y ∈ [0.35, 0.46]`)
+    const couplerWidth = Math.max(0.08, (lanes - 1) * tracePitch + 0.032);
     const coupler = createChamferedPackage({
       width: couplerWidth,
       depth: couplerDepth,
-      height: 0.024,
-      cornerChamfer: 0.007,
+      height: 0.022,
+      cornerChamfer: 0.006,
       bevelSize: 0.003,
       bevelThickness: 0.003,
       ry: theta,
@@ -663,88 +570,20 @@ export function createEdgeBusManifold(opts: EdgeBusManifoldOptions): {
     });
     busParts.push(maybeTag(remapUvBand(coupler, 0.35, 0.46, true)));
 
-    // Perimeter landing dock ferrule block at `bank.landingR`
-    const dockBlock = createChamferedPackage({
-      width: couplerWidth * 0.94,
-      depth: 0.03,
-      height: 0.018,
-      cornerChamfer: 0.005,
-      bevelSize: 0.0025,
-      bevelThickness: 0.0025,
+    // 3. Flush Crystal Optical Transceiver Lens Inset (`vUv.y ∈ [0.58, 0.96]`, zero dangling cables)
+    const lensInset = createChamferedPackage({
+      width: couplerWidth * 0.82,
+      depth: 0.018,
+      height: 0.016,
+      cornerChamfer: 0.004,
+      bevelSize: 0.002,
+      bevelThickness: 0.002,
       ry: theta,
-      tx: sinT * bank.landingR,
-      ty: landingY + 0.007,
-      tz: cosT * bank.landingR,
+      tx: sinT * (couplerCenterR + 0.008),
+      ty: baseY + 0.014,
+      tz: cosT * (couplerCenterR + 0.008),
     });
-    busParts.push(maybeTag(remapUvBand(dockBlock, 0.35, 0.46, true)));
-
-    // 3. Laminar Parallel Equidistant Crystal Ribbon Waveguides (`vUv.y ∈ [0.58, 0.96]`)
-    for (let l = 0; l < lanes; l++) {
-      const rel = l - laneMid;
-      const lat = rel * ribbonPitch;
-
-      const p0 = radial
-        .clone()
-        .multiplyScalar(couplerExitR)
-        .addScaledVector(tangent, lat)
-        .setY(baseY + 0.01);
-      const p1 = p0.clone().addScaledVector(radial, fiberSpan * 0.28);
-      const p2 = radial
-        .clone()
-        .multiplyScalar(couplerExitR + fiberSpan * 0.68)
-        .addScaledVector(tangent, lat)
-        .setY(baseY + 0.01 - dropY * 0.58);
-      const p3 = radial
-        .clone()
-        .multiplyScalar(bank.landingR)
-        .addScaledVector(tangent, lat)
-        .setY(landingY + 0.008);
-
-      const fiberCurve = new CatmullRomCurve3(
-        [p0, p1, p2, p3],
-        false,
-        "centripetal",
-        0.5
-      );
-
-      // Thin inner photonic core filament -> Bucket 0 opaque-bus
-      busParts.push(
-        maybeTag(
-          buildTaperedTube(fiberCurve, 20, 6, 0.0021, 0.0015, 0.0, 1.0, 0.58, 0.96)
-        )
-      );
-
-      // Outer crystal glass cladding -> Bucket 3 crystal-ribbon
-      ribbonParts.push(
-        maybeTag(
-          buildTaperedTube(fiberCurve, 20, 8, 0.0054, 0.0034, 0.0, 1.0, 0.58, 0.96)
-        )
-      );
-
-      // Precision mid-span metallic resonator collar (`t = 0.5`)
-      const midPos = fiberCurve.getPointAt(0.5);
-      const midTan = fiberCurve.getTangentAt(0.5).normalize();
-      TMP_ORIENT_QUAT.setFromUnitVectors(UP_AXIS, midTan);
-      const midCollar = new CylinderGeometry(0.0056, 0.0056, 0.012, 10);
-      midCollar.applyQuaternion(TMP_ORIENT_QUAT);
-      midCollar.translate(midPos.x, midPos.y, midPos.z);
-      busParts.push(maybeTag(setConstantUv(midCollar, 0.5, 0.41)));
-    }
-  }
-
-  if (includeLandingRing && maxLandingR > 0.2) {
-    const ringSpanW = landingWidth ?? maxLandingR * 2.04;
-    const ringSpanD = landingDepth ?? maxLandingR * 2.04;
-    busParts.push(
-      buildChamferedLandingRing({
-        width: ringSpanW,
-        depth: ringSpanD,
-        rimWidth: 0.044,
-        height: 0.014,
-        y: landingY,
-        sides: landingRingSides,
-      })
-    );
+    ribbonParts.push(maybeTag(remapUvBand(lensInset, 0.58, 0.96, true)));
   }
 
   return {

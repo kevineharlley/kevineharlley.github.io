@@ -71,7 +71,7 @@ export function Hero() {
           <div className="pointer-events-none relative z-10 flex flex-col justify-between w-full h-full p-3 sm:p-5 md:p-7">
             <div
               data-ui-surface
-              className={`pointer-events-auto chip-card ${chipCardVariant} rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 max-w-xl transition-colors duration-200`}
+              className={`pointer-events-auto chip-card ${chipCardVariant} rounded-xl p-5 sm:p-7 max-w-2xl transition-colors duration-200`}
             >
               <div className="flex items-center gap-2 min-w-0 mb-1.5">
                 <span
@@ -92,11 +92,11 @@ export function Hero() {
                 {heroContent.name}
               </h1>
 
-              <p className="mt-1 text-xs sm:text-sm font-medium text-primary-fg">
+              <p className="mt-1.5 text-sm sm:text-base font-medium text-primary-fg">
                 {heroContent.tagline}
               </p>
 
-              <p className="mt-2.5 text-xs sm:text-sm text-fg leading-relaxed">
+              <p className="mt-2.5 text-sm sm:text-[15px] text-fg leading-relaxed">
                 {heroContent.thesis}
               </p>
 
@@ -130,7 +130,7 @@ export function Hero() {
             <div className="w-full flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] items-center md:items-end gap-3">
               <div
                 data-ui-surface
-                className="order-1 md:order-1 pointer-events-auto md:justify-self-start rounded-lg bg-surface/80 backdrop-blur-md border border-border-subtle px-3 py-1.5 font-mono text-[0.62rem] sm:text-[0.68rem] tracking-[0.06em] text-fg-muted flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-0.5"
+                className="order-1 md:order-1 pointer-events-auto md:justify-self-start rounded-lg bg-surface/92 backdrop-blur-md border border-border-subtle px-3 py-1.5 font-mono text-[0.62rem] sm:text-[0.68rem] tracking-[0.06em] text-fg-muted flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-0.5"
               >
                 {heroContent.proofAnchors.map((anchor, idx) => (
                   <span key={anchor} className="inline-flex items-center gap-2">
@@ -167,7 +167,7 @@ export function Hero() {
               <nav
                 data-ui-surface
                 aria-label="Brain Lobe Quick Jump"
-                className="order-2 md:order-3 pointer-events-auto md:justify-self-end rounded-xl bg-surface/80 backdrop-blur-md border border-border-subtle p-1 flex flex-wrap lg:flex-nowrap items-center justify-center md:justify-end gap-1 max-w-full lg:max-w-none"
+                className="order-2 md:order-3 pointer-events-auto md:justify-self-end rounded-xl bg-surface/92 backdrop-blur-md border border-border-subtle p-1 flex flex-wrap lg:flex-nowrap items-center justify-center md:justify-end gap-1 max-w-full lg:max-w-none"
               >
                 {DORSAL_LOBE_ORDER.map((domainId) => {
                   const domain = heroContent.domains[domainId];

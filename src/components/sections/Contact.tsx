@@ -69,16 +69,16 @@ export function Contact() {
 
   return (
     <PageSection {...SECTION_BY_ID.Contact}>
-      <div className="relative z-10">
+      <div className="relative z-10 mt-24 sm:mt-32">
         <div
           data-ui-surface
-          className="pointer-events-auto chip-card rounded-xl px-6 sm:px-8 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8 text-center lg:text-left"
+          className="pointer-events-auto chip-card rounded-xl px-6 sm:px-10 py-8 sm:py-11 flex flex-col lg:flex-row lg:items-center justify-between gap-8 text-center lg:text-left"
         >
-          <div className="space-y-3 max-w-xl mx-auto lg:mx-0">
+          <div className="space-y-3 max-w-2xl mx-auto lg:mx-0">
             <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-primary-fg glow-primary">
               {contactContent.heading}
             </h3>
-            <p className="text-fg-muted text-sm leading-relaxed">
+            <p className="text-fg-muted text-sm sm:text-base leading-relaxed">
               {contactContent.subtitle}
             </p>
 

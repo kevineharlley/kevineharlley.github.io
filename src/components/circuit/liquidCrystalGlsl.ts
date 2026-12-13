@@ -11,14 +11,14 @@ vec3 normalizeAnodizedAlloy(vec3 rawAccent) {
 }
 
 vec2 evalStudioLiquidEnv(vec3 R, float timeDrift) {
-  float horizon = exp(-pow((R.y - 0.12 - 0.055 * sin(R.x * 2.4 + timeDrift)) * 5.2, 2.0));
-  float keyDot = max(0.0, dot(R, normalize(vec3(0.38, 0.86, 0.34))));
-  float keyStrip = smoothstep(0.50, 0.93, keyDot) * (0.72 + 0.28 * sin(R.z * 5.5 - timeDrift * 0.8));
-  float rimStrip = pow(max(0.0, dot(R, normalize(vec3(-0.62, 0.44, -0.65)))), 5.0) * 0.82;
-  float aniso = pow(max(0.0, sin(R.x * 4.1 + R.z * 3.2 + R.y * 2.4 + timeDrift * 0.6)), 8.0) * 0.44;
+  float horizon = exp(-pow((R.y - 0.14 - 0.04 * sin(R.x * 1.8 + timeDrift)) * 3.2, 2.0));
+  float keyDot = max(0.0, dot(R, normalize(vec3(0.36, 0.88, 0.32))));
+  float keyStrip = smoothstep(0.32, 0.95, keyDot) * 0.82;
+  float rimStrip = pow(max(0.0, dot(R, normalize(vec3(-0.62, 0.44, -0.65)))), 3.6) * 0.60;
+  float aniso = pow(max(0.0, sin(R.x * 2.8 + R.z * 2.2 + R.y * 1.8 + timeDrift * 0.5)), 6.0) * 0.18;
 
-  float envLuma = clamp(horizon * 0.92 + keyStrip * 0.96 + rimStrip + aniso, 0.0, 1.26);
-  float whiteCrest = smoothstep(0.74, 1.22, envLuma);
+  float envLuma = clamp(horizon * 0.76 + keyStrip * 0.86 + rimStrip + aniso, 0.0, 1.14);
+  float whiteCrest = smoothstep(0.75, 1.12, envLuma) * 0.88;
   return vec2(envLuma, whiteCrest);
 }
 
@@ -41,12 +41,12 @@ vec3 tintAnodizedLiquidMetal(
   // Crisp studio negative-fill band between soft reflections and specular strips in Light mode
   float negBand = smoothstep(0.16, 0.40, envLuma) * (1.0 - smoothstep(0.56, 0.78, envLuma));
   body = mix(body, lightNegFill, negBand * isLight * 0.72);
-  body = min(body, vec3(0.78));
+  body = min(body, vec3(0.76));
 
-  vec3 crestTint = mix(alloy * 1.24, vec3(1.18, 1.16, 1.22), 0.74);
-  float crestGain = mix(1.40, 1.04, isLight);
+  vec3 crestTint = mix(alloy * 1.20, vec3(1.16, 1.14, 1.20), 0.74);
+  float crestGain = mix(1.12, 0.78, isLight);
   vec3 crest = crestTint * pow(clamp(whiteCrest, 0.0, 1.0), 1.35) * crestGain;
-  return min(body + crest, mix(vec3(1.55), vec3(1.12), isLight));
+  return min(body + crest, mix(vec3(1.42), vec3(1.06), isLight));
 }
 
 float evalBevelCreaseGlint(vec3 worldNormal, float fresnel, float camDist) {
@@ -109,13 +109,13 @@ float computeCrystalShellAlpha(
   if (vis < 0.015) return -1.0;
   float trough = mix(troughDark, troughLight, isLight);
   float backBoost = mix(0.0, mix(0.05, 0.08, isLight), isBackSide);
-  float sharpFresnel = pow(clamp(fresnel, 0.0, 1.0), 1.35);
+  float sharpFresnel = pow(clamp(fresnel, 0.0, 1.0), 1.25);
   float lockMask = clamp(
-    whiteCrest * 0.92 + sharpFresnel * mix(0.84, 0.88, isLight) + bevelGlint * 0.90,
+    whiteCrest * 0.65 + sharpFresnel * mix(0.92, 0.94, isLight) + bevelGlint * 0.96,
     0.0,
     1.0
   );
-  float maxEdgeAlpha = mix(0.95, 0.72, isBackSide);
+  float maxEdgeAlpha = mix(0.96, 0.68, isBackSide);
   float alpha = mix(trough + backBoost, maxEdgeAlpha, lockMask);
   return clamp(alpha * smoothstep(0.02, 0.85, vis), 0.0, 0.98);
 }

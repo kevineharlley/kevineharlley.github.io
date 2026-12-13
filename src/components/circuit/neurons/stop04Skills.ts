@@ -16,14 +16,14 @@ import {
 } from "./neuronParts";
 
 export function buildStopNeuron(): BuiltStopNeuronData {
-  // Base low-profile NPU carrier & logic plate (untagged -1)
+  // Compact base NPU carrier & logic plate (no substrate-wide glass dome)
   const somaCoreParts = [
     createChamferedPackage({
-      width: 1.16,
-      depth: 1.0,
+      width: 1.1,
+      depth: 0.96,
       height: 0.036,
-      cornerChamfer: 0.085,
-      pin1Chamfer: 0.045,
+      cornerChamfer: 0.08,
+      pin1Chamfer: 0.042,
       bevelSize: 0.01,
       bevelThickness: 0.008,
       ty: -0.042,
@@ -38,18 +38,7 @@ export function buildStopNeuron(): BuiltStopNeuronData {
       ty: -0.006,
     }),
   ];
-  const somaShellParts = [
-    createChamferedPackage({
-      width: 1.22,
-      depth: 1.06,
-      height: 0.052,
-      cornerChamfer: 0.09,
-      pin1Chamfer: 0.05,
-      bevelSize: 0.016,
-      bevelThickness: 0.014,
-      ty: -0.04,
-    }),
-  ];
+  const somaShellParts = [];
 
   // 5 Distinct Domain NPU Pods: 0 (NW), 1 (NE), 2 (Center), 3 (SW), 4 (SE)
   const pods: readonly {
@@ -110,42 +99,38 @@ export function buildStopNeuron(): BuiltStopNeuronData {
   const somaCoreGeo = mergePartsWithUV(somaCoreParts);
   const somaShellGeo = mergePartsWithUV(somaShellParts);
 
-  // Exposed Anodized Skived GAAFET Fin Combs (E/W banks, untagged base -1)
+  // Exposed Anodized Skived GAAFET Fin Combs (low-profile E/W banks, untagged base -1)
   const memoryCoreGeo = mergePartsWithUV([
     ...createSkivedFinArray({
-      width: 0.13,
-      height: 0.115,
-      depth: 0.6,
+      width: 0.12,
+      height: 0.062,
+      depth: 0.56,
       finCount: 12,
-      tx: -0.47,
-      ty: 0.042,
+      tx: -0.45,
+      ty: 0.024,
       tz: 0,
     }),
     ...createSkivedFinArray({
-      width: 0.13,
-      height: 0.115,
-      depth: 0.6,
+      width: 0.12,
+      height: 0.062,
+      depth: 0.56,
       finCount: 12,
-      tx: 0.47,
-      ty: 0.042,
+      tx: 0.45,
+      ty: 0.024,
       tz: 0,
     }),
   ]);
 
-  // N/S 224G SerDes Shoreline Manifolds tagged to NW (0), NE (1), Center (2), SW (3), SE (4)
+  // N/S 224G SerDes Edge Manifolds tagged to NW (0), NE (1), Center (2), SW (3), SE (4)
   const { busGeo, ribbonGeo } = createEdgeBusManifold({
     banks: [
-      { angle: Math.PI + 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 0 },
-      { angle: Math.PI - 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 1 },
-      { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 2 },
-      { angle: -0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 3 },
-      { angle: 0.34, traceStartR: 0.32, couplerEdgeR: 0.53, landingR: 1.02, lanes: 4, subPartId: 4 },
+      { angle: Math.PI + 0.34, traceStartR: 0.32, couplerEdgeR: 0.49, lanes: 4, subPartId: 0 },
+      { angle: Math.PI - 0.34, traceStartR: 0.32, couplerEdgeR: 0.49, lanes: 4, subPartId: 1 },
+      { angle: 0, traceStartR: 0.28, couplerEdgeR: 0.49, lanes: 4, subPartId: 2 },
+      { angle: -0.34, traceStartR: 0.32, couplerEdgeR: 0.49, lanes: 4, subPartId: 3 },
+      { angle: 0.34, traceStartR: 0.32, couplerEdgeR: 0.49, lanes: 4, subPartId: 4 },
     ],
     baseY: -0.028,
-    dropY: 0.085,
-    landingRingSides: 4,
-    landingWidth: 1.84,
-    landingDepth: 2.08,
   });
 
   const serdesBridges: CoplanarBridgeSpec[] = [
@@ -167,9 +152,9 @@ export function buildStopNeuron(): BuiltStopNeuronData {
     createVentralDockCollar({ substrateBottomY: -0.068 }),
   ]);
 
-  const smdMatrices = createSmdCapacitorRing(0.4, 0.43, -0.006, 8, 5, 2);
-  const bgaMatrices = createBgaBallPerimeter(0.52, 0.44, -0.074, 11, 9);
-  const haloPointsGeo = createLocalSynapticHalo(110, 0.54, 1.32, 404);
+  const smdMatrices = createSmdCapacitorRing(0.39, 0.41, -0.006, 8, 5, 2);
+  const bgaMatrices = createBgaBallPerimeter(0.49, 0.42, -0.074, 11, 9);
+  const haloPointsGeo = createLocalSynapticHalo(26, 0.46, 0.74, 404);
 
   return {
     textureFamily: "npu-signal",

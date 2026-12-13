@@ -27,7 +27,7 @@ export function About() {
               setHoveredSubModule({ regionId: "thalamus", index: 0, source: "2d" })
             }
             onMouseLeave={() => setHoveredSubModule(null)}
-            className="pointer-events-auto md:col-span-7 chip-card rounded-xl p-5 sm:p-6 space-y-3.5 text-sm sm:text-base"
+            className="pointer-events-auto md:col-span-7 chip-card rounded-xl p-6 sm:p-8 space-y-4 text-sm sm:text-base"
           >
             <p className="text-fg-strong leading-relaxed">
               {aboutContent.leadSegments.map((segment, index) =>
@@ -114,7 +114,7 @@ export function About() {
                     setHoveredSubModule({ regionId: "thalamus", index: subIdx, source: "2d" })
                   }
                   onMouseLeave={() => setHoveredSubModule(null)}
-                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-5"
+                  className="px-6 py-5 sm:px-8 flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-5"
                 >
                   <div className="sm:w-56 shrink-0 flex items-baseline gap-2.5">
                     <span
@@ -122,11 +122,11 @@ export function About() {
                     >
                       {mode.code}
                     </span>
-                    <h3 className="text-sm font-semibold text-fg-strong leading-snug">
+                    <h3 className="text-sm sm:text-[15px] font-semibold text-fg-strong leading-snug">
                       {mode.title}
                     </h3>
                   </div>
-                  <p className="text-sm text-fg leading-relaxed">{mode.summary}</p>
+                  <p className="text-sm sm:text-[15px] text-fg leading-relaxed">{mode.summary}</p>
                 </div>
               );
             })}

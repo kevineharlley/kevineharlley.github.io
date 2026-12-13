@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { computeHeroStageLayout } from "@/components/circuit/brainContours";
 import { ClientChipScene } from "@/components/circuit/ClientChipScene";
 import { EegHorizonWave } from "@/components/circuit/EegHorizonWave";
 import type { BrainDomainId, BrainRegionId } from "@/components/circuit/types";
@@ -24,9 +25,12 @@ export function BrainDiveStage() {
   const plane45Ref = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const fallbackRef = useRef<HTMLDivElement>(null);
+  const fallbackBoxRef = useRef<HTMLDivElement>(null);
 
   const [sceneReady, setSceneReady] = useState(false);
-  const { activeRegionId, previewRegionId, hoveredDorsalDomain } = useBrainDiveUi();
+  const { activeRegionId, previewRegionId, hoveredDorsalDomain, inspect3dActive } =
+    useBrainDiveUi();
+  const inspect3dRef = useRef(inspect3dActive);
 
   const handleDomainChange = useCallback((domain: BrainDomainId | null) => {
     setHoveredDorsalDomain(domain);
@@ -80,7 +84,9 @@ export function BrainDiveStage() {
       }
 
       if (scrimRef.current) {
-        scrimRef.current.style.opacity = `${(readingBlend * 0.62).toFixed(3)}`;
+        scrimRef.current.style.opacity = `${(
+          inspect3dRef.current ? 0 : readingBlend * 0.88
+        ).toFixed(3)}`;
       }
       if (fallbackRef.current) {
         fallbackRef.current.style.opacity =
@@ -105,11 +111,47 @@ export function BrainDiveStage() {
     };
   }, [sceneReady]);
 
+  useEffect(() => {
+    const syncFallbackLayout = () => {
+      const box = fallbackBoxRef.current;
+      if (!box) return;
+      const layout = computeHeroStageLayout(window.innerWidth, window.innerHeight);
+      box.style.width = `${layout.sizePx.toFixed(1)}px`;
+      box.style.height = `${layout.sizePx.toFixed(1)}px`;
+      box.style.left = `${layout.leftPx.toFixed(1)}px`;
+      box.style.top = `${layout.topPx.toFixed(1)}px`;
+      box.style.transform = "none";
+    };
+
+    syncFallbackLayout();
+    window.addEventListener("resize", syncFallbackLayout, { passive: true });
+    return () => window.removeEventListener("resize", syncFallbackLayout);
+  }, []);
+
+  useEffect(() => {
+    inspect3dRef.current = inspect3dActive;
+    if (scrimRef.current) {
+      const { readingBlend } = getTransientDiveState();
+      scrimRef.current.style.opacity = `${(
+        inspect3dActive ? 0 : readingBlend * 0.88
+      ).toFixed(3)}`;
+    }
+  }, [inspect3dActive]);
+
   const effectiveRegionId = previewRegionId ?? activeRegionId;
   const effectiveMacroDomain: BrainDomainId | null = effectiveRegionId
     ? BRAIN_REGION_BY_ID[effectiveRegionId].macroDomainId
     : hoveredDorsalDomain;
   const waveId = effectiveRegionId ?? hoveredDorsalDomain;
+  const activeFraming = effectiveRegionId
+    ? BRAIN_REGION_BY_ID[effectiveRegionId].framingMode
+    : "crown-wide";
+  const scrimModeClass =
+    activeFraming === "split-left"
+      ? "stage-scrim-split-left"
+      : activeFraming === "split-right"
+        ? "stage-scrim-split-right"
+        : "stage-scrim-center";
 
   return (
     <div
@@ -121,29 +163,31 @@ export function BrainDiveStage() {
         ref={plane0Ref}
         className="pointer-events-none absolute -inset-24 will-change-transform"
       >
-        <div className="absolute inset-0 opacity-20 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px)] bg-[size:44px_44px]" />
+        <div className="absolute inset-0 opacity-15 bg-[linear-gradient(to_right,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px),linear-gradient(to_bottom,rgb(from_var(--color-quaternary)_r_g_b/0.09)_1px,transparent_1px)] bg-[size:44px_44px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgb(from_var(--color-secondary)_r_g_b/0.26)_0%,rgb(from_var(--color-secondary-dark)_r_g_b/0.38)_34%,transparent_70%)] md:bg-[radial-gradient(circle_at_60%_46%,rgb(from_var(--color-secondary)_r_g_b/0.26)_0%,rgb(from_var(--color-secondary-dark)_r_g_b/0.38)_34%,transparent_70%)]" />
       </div>
 
-      {/* Zero-CLS Dorsal Cyber-Brain fallback until WebGL textures upload */}
+      {/* Zero-CLS 1:1 Stacked 3/4 Crystal Cyber-Brain Fallback until WebGL textures upload */}
       <div
         ref={fallbackRef}
-        className={`pointer-events-none absolute inset-0 w-full h-full transition-opacity duration-500 ${
+        className={`pointer-events-none absolute inset-0 z-[1] w-full h-full transition-opacity duration-500 motion-reduce:transition-none ${
           sceneReady ? "opacity-0" : "opacity-100"
         }`}
       >
-        <picture className="block w-full h-full">
-          <source srcSet="/brain/hero-fallback.avif" type="image/avif" />
-          <img
-            src="/brain/hero-fallback.webp"
-            alt=""
-            width={1280}
-            height={800}
-            fetchPriority="high"
-            decoding="async"
-            className="w-full h-full object-contain object-center md:translate-x-[11%]"
-          />
-        </picture>
+        <div ref={fallbackBoxRef} className="hero-crystal-fallback-box">
+          <picture className="block w-full h-full">
+            <source srcSet="/brain/hero-fallback.avif" type="image/avif" />
+            <img
+              src="/brain/hero-fallback.webp"
+              alt=""
+              width={960}
+              height={960}
+              fetchPriority="high"
+              decoding="async"
+              className="block w-full h-full object-contain"
+            />
+          </picture>
+        </div>
       </div>
 
       {/* Plane 2 (0.55x): Midground Live Domain/Region-Reactive EEG Oscilloscope Beam */}
@@ -154,8 +198,12 @@ export function BrainDiveStage() {
         <EegHorizonWave activeDomainId={waveId} />
       </div>
 
-      {/* Planes 1, 3, 4 (WebGL): Dorsal 4-Stratum Brain + 8 Sub-Cortical Silicon-Neurons */}
-      <div className="absolute inset-0 z-[3]">
+      {/* Planes 1, 3, 4 (WebGL): Dorsal 4-Stratum Brain + Enclosed Sub-Cortical Computer Interior */}
+      <div
+        className={`absolute inset-0 z-[3] transition-opacity duration-500 motion-reduce:transition-none ${
+          sceneReady ? "opacity-100" : "opacity-0"
+        }`}
+      >
         <ClientChipScene
           activeDomainId={effectiveMacroDomain}
           activeRegionId={previewRegionId}
@@ -175,7 +223,7 @@ export function BrainDiveStage() {
 
       <div
         ref={scrimRef}
-        className="pointer-events-none absolute inset-0 z-[5] neural-readability-scrim opacity-0 transition-opacity duration-200"
+        className={`pointer-events-none absolute inset-0 z-[5] ${scrimModeClass} opacity-0 transition-opacity duration-200`}
       />
     </div>
   );
