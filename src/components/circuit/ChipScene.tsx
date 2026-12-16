@@ -40,7 +40,48 @@ import {
 import { SiliconNeuronNetwork } from "./SiliconNeuronNetwork";
 import type { BrainSceneProps } from "./types";
 
-// ── Error Boundary for WebGL Unsupported / Context Crash ───────────────────
+// ── WebGL Preflight & Error Boundary for Disabled / Crashed GPU Contexts ───
+
+type WebGLPowerTier = "high-performance" | "default" | "none";
+
+let cachedWebGLTier: WebGLPowerTier | null = null;
+
+function detectWebGLPowerTier(): WebGLPowerTier {
+  if (cachedWebGLTier !== null) return cachedWebGLTier;
+  if (
+    typeof document === "undefined" ||
+    typeof WebGLRenderingContext === "undefined"
+  ) {
+    return "none";
+  }
+
+  const probe = (attrs: WebGLContextAttributes): boolean => {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx =
+        (canvas.getContext("webgl2", attrs) as WebGL2RenderingContext | null) ??
+        (canvas.getContext("webgl", attrs) as WebGLRenderingContext | null);
+      if (!ctx) return false;
+      ctx.getExtension("WEBGL_lose_context")?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (
+    probe({ alpha: true, antialias: false, powerPreference: "high-performance" })
+  ) {
+    cachedWebGLTier = "high-performance";
+  } else if (probe({ alpha: true, antialias: false })) {
+    cachedWebGLTier = "default";
+  } else {
+    cachedWebGLTier = "none";
+  }
+  return cachedWebGLTier;
+}
 
 interface WebGLErrorBoundaryProps {
   children: ReactNode;
@@ -349,6 +390,7 @@ export function ChipScene({
   const [isInView, setIsInView] = useState(true);
   const [contextLost, setContextLost] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [webglTier] = useState<WebGLPowerTier>(() => detectWebGLPowerTier());
   const [eventSource] = useState<HTMLElement | undefined>(() =>
     typeof document !== "undefined" ? document.body : undefined
   );
@@ -409,7 +451,7 @@ export function ChipScene({
 
   return (
     <div ref={containerRef} className="relative w-full h-full">
-      {!contextLost && (
+      {!contextLost && webglTier !== "none" && (
         <WebGLErrorBoundary>
           <Canvas
             className="w-full h-full"
@@ -421,7 +463,7 @@ export function ChipScene({
             gl={{
               antialias: false,
               alpha: true,
-              powerPreference: "high-performance",
+              powerPreference: webglTier,
             }}
             onCreated={handleCreated}
           >

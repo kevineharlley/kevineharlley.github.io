@@ -1178,35 +1178,38 @@ export function eval3DCorticalGyri(
   const wy = sy + 0.72 * w1y;
   const wz = sz + 0.72 * w1z;
 
-  // Smooth single-field 2-harmonic tubular gyri + narrow sulcal valleys
+  // Coherent serpentine tubular gyri ribbons (reduced high-frequency noise gravel)
+  const rolandicZone = Math.exp(-Math.pow((pz - 0.12) / 0.75, 2)) * smoothstep01(-0.1, 0.65, py);
+  const freqY = 1.18 - 0.26 * rolandicZone;
+  const freqZ = 0.96 + 0.28 * rolandicZone;
   const raw =
-    noise3D(wx * 1.06, wy * 1.08, wz * 1.04) +
-    0.24 * noise3D(wx * 1.82 + 11.3, wy * 1.82 + 4.7, wz * 1.82 + 8.1);
+    noise3D(wx * 1.12, wy * freqY, wz * freqZ) +
+    0.09 * noise3D(wx * 1.75 + 11.3, wy * 1.75 + 4.7, wz * 1.75 + 8.1);
   const fold = Math.abs(raw);
-  const sulcus = 1 - smoothstep01(0.0, 0.24, fold);
-  const crown = Math.pow(smoothstep01(0.03, 0.58, fold), 0.55);
+  const sulcus = 1 - smoothstep01(0.0, 0.28, fold);
+  const crown = Math.pow(smoothstep01(0.025, 0.54, fold), 0.58);
 
-  // Major 3D anatomical fissures: Sylvian (lateral) & Central
-  const ySyl = -0.32 + 0.38 * ((pz + 1.15) / 2.35);
+  // Signature human brain fissures: deep diagonal Sylvian cleft & sweeping Central (Rolandic) sulcus
+  const ySyl = -0.38 + 0.42 * ((pz + 1.35) / 2.45);
   const sylvianCrease =
-    Math.exp(-Math.pow((py - ySyl) / 0.16, 2)) *
-    smoothstep01(1.15, 1.75, Math.abs(px)) *
-    smoothstep01(-1.65, -1.05, pz) *
-    (1 - smoothstep01(0.85, 1.35, pz));
+    Math.exp(-Math.pow((py - ySyl) / 0.19, 2)) *
+    smoothstep01(0.95, 1.65, Math.abs(px)) *
+    smoothstep01(-1.85, -1.15, pz) *
+    (1 - smoothstep01(0.85, 1.42, pz));
 
-  const zCent = 0.2 - 0.22 * Math.abs(px) + 0.14 * py;
+  const zCent = 0.22 - 0.16 * Math.abs(px) - 0.18 * (py - 0.6);
   const centralCrease =
-    Math.exp(-Math.pow((pz - zCent) / 0.15, 2)) * smoothstep01(-0.2, 0.35, py);
+    Math.exp(-Math.pow((pz - zCent) / 0.16, 2)) * smoothstep01(-0.15, 0.45, py);
 
   const medialDamp = smoothstep01(0.08, 0.3, Math.abs(px));
   const sulcusDepth = Math.min(
     1,
-    Math.max(sylvianCrease, centralCrease * 0.9, sulcus * medialDamp)
+    Math.max(sylvianCrease, centralCrease * 0.92, sulcus * medialDamp)
   );
   const disp =
-    (0.155 * crown - 0.165 * sulcus) * medialDamp -
-    0.22 * sylvianCrease -
-    0.12 * centralCrease;
+    (0.175 * crown - 0.175 * sulcus) * medialDamp -
+    0.28 * sylvianCrease -
+    0.15 * centralCrease;
 
   return { disp, sulcusDepth };
 }
@@ -1227,8 +1230,8 @@ export function classifyCorticalDomain3D(
   if (lz > 1.62 + 0.18 * ly) {
     return "occipital";
   }
-  const ySyl = -0.32 + 0.38 * ((lz + 1.15) / 2.35);
-  if (ax > 1.05 && ly < ySyl + 0.16 && lz > -1.65 && lz < 1.62) {
+  const ySyl = -0.38 + 0.42 * ((lz + 1.35) / 2.45);
+  if (ax > 1.05 && ly < ySyl + 0.16 && lz > -1.85 && lz < 1.62) {
     return "temporal";
   }
   if (lz < 0.18 - 0.22 * ax + 0.14 * ly) {
@@ -1431,27 +1434,29 @@ export function evalMacroHemispherePoint(
   out: [number, number, number] = [0, 0, 0]
 ): [number, number, number] {
   const tLat = 0.5 * (sign * ux + 1);
-  const tempZone =
-    smoothstepSigned(0.28, 0.76, tLat) *
-    smoothstepSigned(0.14, -0.34, uy) *
-    Math.exp(-Math.pow((uz + 0.02) / 0.42, 2));
+  const tempLateral = smoothstepSigned(0.2, 0.72, tLat);
+  const tempVertical = smoothstepSigned(0.18, -0.32, uy);
+  const tempLongitudinal =
+    smoothstepSigned(-0.56, -0.26, uz) * (1 - smoothstepSigned(0.24, 0.62, uz));
+  const tempZone = tempLateral * tempVertical * tempLongitudinal;
 
-  const z = uz * 3.42 - 0.32 * tempZone;
+  const z = uz * 3.46 - 0.36 * tempZone;
 
   const fissureWall =
-    0.075 +
-    0.08 *
+    0.085 +
+    0.045 * smoothstepSigned(-0.15, 0.85, uy) +
+    0.07 *
       Math.exp(
         -Math.pow(uz / 0.28, 2) - Math.pow((uy + 0.15) / 0.35, 2)
       );
 
-  const polarWidth = Math.pow(Math.max(0.02, 1 - uz * uz * 0.88), 0.48);
+  const polarWidth = Math.pow(Math.max(0.02, 1 - uz * uz * 0.88), 0.46);
   const crownTaper = Math.pow(
-    Math.max(0.04, 1 - Math.max(0, uy) * Math.max(0, uy) * 0.5),
+    Math.max(0.04, 1 - Math.max(0, uy) * Math.max(0, uy) * 0.48),
     0.38
   );
   const lobeWidth =
-    (2.52 + 0.14 * uz - 0.22 * uz * uz + 0.24 * tempZone) *
+    (2.48 + 0.18 * uz - 0.24 * uz * uz + 0.32 * tempZone) *
     polarWidth *
     crownTaper;
 
@@ -1460,98 +1465,37 @@ export function evalMacroHemispherePoint(
     Math.max(0.02, lobeWidth - fissureWall) * Math.pow(Math.max(0, tLat), 0.58);
   const x = sign * xAbs;
 
-  const dorsalProfile = Math.pow(Math.max(0, 1 - uz * uz * 0.9), 0.46);
-  const medialRound = 0.76 + 0.24 * smoothstepSigned(0.0, 0.3, tLat);
-  const dorsalH = (2.28 - 0.14 * uz) * dorsalProfile * medialRound;
+  const dorsalProfile = Math.pow(Math.max(0, 1 - uz * uz * 0.9), 0.45);
+  const medialRound = 0.7 + 0.3 * smoothstepSigned(0.0, 0.34, tLat);
+  const parietalArch = 0.18 * Math.exp(-Math.pow((uz - 0.14) / 0.48, 2));
+  const frontalFullness = 0.12 * Math.exp(-Math.pow((uz + 0.48) / 0.42, 2));
+  const dorsalH =
+    (2.24 + parietalArch + frontalFullness - 0.12 * uz) *
+    dorsalProfile *
+    medialRound;
 
-  const orbitalLift = 0.36 * smoothstepSigned(-0.08, -0.58, uz);
-  const occipitalLift = 0.32 * smoothstepSigned(0.28, 0.82, uz);
+  const orbitalLift = 0.44 * smoothstepSigned(-0.14, -0.56, uz);
+  const occipitalLift = 0.48 * smoothstepSigned(0.24, 0.76, uz);
   const temporalDrop =
-    -0.42 * tempZone -
-    0.22 *
-      Math.exp(-Math.pow((uz - 0.05) / 0.44, 2)) *
-      smoothstepSigned(0.2, 0.72, tLat);
+    -0.24 * tempZone -
+    0.08 * Math.exp(-Math.pow((uz - 0.05) / 0.42, 2)) * tempLateral;
   const ventralDepth = Math.max(
-    0.28,
-    (0.94 - orbitalLift - occipitalLift - temporalDrop) *
-      Math.pow(Math.max(0.04, 1 - uz * uz * 0.86), 0.42)
+    0.18,
+    (0.74 - orbitalLift - occipitalLift - temporalDrop) *
+      Math.pow(Math.max(0.04, 1 - uz * uz * 0.86), 0.4)
   );
 
   const y =
     (uy >= 0
-      ? Math.pow(uy, 0.78) * dorsalH
-      : -Math.pow(-uy, 0.76) * ventralDepth) -
-    0.06 * uz +
-    0.12;
+      ? Math.pow(uy, 0.76) * dorsalH
+      : -Math.pow(-uy, 0.74) * ventralDepth) -
+    0.05 * uz +
+    0.16;
 
   out[0] = x;
   out[1] = y;
   out[2] = z;
   return out;
-}
-
-function evalMacroSurfaceNormalVec(
-  ux: number,
-  uy: number,
-  uz: number,
-  sign: -1 | 1
-): [number, number, number] {
-  const eps = 0.008;
-  let tx = -uz;
-  let ty = 0;
-  let tz = ux;
-  let tLen = Math.hypot(tx, ty, tz);
-  if (tLen < 1e-2) {
-    tx = 1;
-    ty = 0;
-    tz = 0;
-    tLen = 1;
-  }
-  tx /= tLen;
-  ty /= tLen;
-  tz /= tLen;
-
-  const bLen = Math.max(1e-6, Math.hypot(ux, uy, uz));
-  const bx = ux / bLen;
-  const by = uy / bLen;
-  const bz = uz / bLen;
-
-  // tanV = normalize(baseDir x tanU)
-  let vx = by * tz - bz * ty;
-  let vy = bz * tx - bx * tz;
-  let vz = bx * ty - by * tx;
-  const vLen = Math.max(1e-6, Math.hypot(vx, vy, vz));
-  vx /= vLen;
-  vy /= vLen;
-  vz /= vLen;
-
-  const normDir = (dx: number, dy: number, dz: number): [number, number, number] => {
-    const l = Math.max(1e-6, Math.hypot(dx, dy, dz));
-    return [dx / l, dy / l, dz / l];
-  };
-
-  const dU = normDir(bx + tx * eps, by + ty * eps, bz + tz * eps);
-  const dU0 = normDir(bx - tx * eps, by - ty * eps, bz - tz * eps);
-  const dV = normDir(bx + vx * eps, by + vy * eps, bz + vz * eps);
-  const dV0 = normDir(bx - vx * eps, by - vy * eps, bz - vz * eps);
-
-  const p1 = evalMacroHemispherePoint(dU[0], dU[1], dU[2], sign);
-  const p2 = evalMacroHemispherePoint(dU0[0], dU0[1], dU0[2], sign);
-  const p3 = evalMacroHemispherePoint(dV[0], dV[1], dV[2], sign);
-  const p4 = evalMacroHemispherePoint(dV0[0], dV0[1], dV0[2], sign);
-
-  const uxv = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
-  const vxv = [p3[0] - p4[0], p3[1] - p4[1], p3[2] - p4[2]];
-  let nx = uxv[1] * vxv[2] - uxv[2] * vxv[1];
-  let ny = uxv[2] * vxv[0] - uxv[0] * vxv[2];
-  let nz = uxv[0] * vxv[1] - uxv[1] * vxv[0];
-  if (nx * bx + ny * by + nz * bz < 0) {
-    nx = -nx;
-    ny = -ny;
-    nz = -nz;
-  }
-  const nLen = Math.max(1e-6, Math.hypot(nx, ny, nz));
-  return [nx / nLen, ny / nLen, nz / nLen];
 }
 
 export interface HemisphereMeshData {
@@ -1565,7 +1509,7 @@ export interface HemisphereMeshData {
 
 export function buildHemisphereMeshData(
   sign: -1 | 1,
-  res = 56
+  res = 64
 ): HemisphereMeshData {
   const { unitDirs, indices } = buildWeldedCubeSphereData(res);
   const vertCount = unitDirs.length / 3;
@@ -1621,7 +1565,7 @@ export interface CerebellumMeshData {
   indices: Uint32Array;
 }
 
-export function buildCerebellumMeshData(res = 20): CerebellumMeshData {
+export function buildCerebellumMeshData(res = 24): CerebellumMeshData {
   const { unitDirs, indices } = buildWeldedCubeSphereData(res);
   const count = unitDirs.length / 3;
   const rawPos = new Float32Array(count * 3);
@@ -1631,9 +1575,9 @@ export function buildCerebellumMeshData(res = 20): CerebellumMeshData {
     const uy = unitDirs[i * 3 + 1];
     const uz = unitDirs[i * 3 + 2];
     const vermisPinch = 1 - 0.24 * Math.exp(-Math.pow(ux / 0.22, 2));
-    rawPos[i * 3] = ux * 1.36;
-    rawPos[i * 3 + 1] = -0.96 + uy * 0.44 * vermisPinch;
-    rawPos[i * 3 + 2] = 1.98 + uz * 0.64 * vermisPinch;
+    rawPos[i * 3] = ux * 1.42;
+    rawPos[i * 3 + 1] = -0.82 + uy * 0.48 * vermisPinch;
+    rawPos[i * 3 + 2] = 1.88 + uz * 0.76 * vermisPinch;
   }
 
   const rawNorm = computeVertexNormalsIndexed(rawPos, indices);
@@ -1644,8 +1588,8 @@ export function buildCerebellumMeshData(res = 20): CerebellumMeshData {
     const px = rawPos[i * 3];
     const py = rawPos[i * 3 + 1];
     const pz = rawPos[i * 3 + 2];
-    const wave = Math.sin(py * 26.0 + pz * 4.0);
-    const disp = 0.028 * wave;
+    const wave = Math.sin(py * 28.0 + pz * 4.5);
+    const disp = 0.032 * wave;
     positions[i * 3] = px + rawNorm[i * 3] * disp;
     positions[i * 3 + 1] = py + rawNorm[i * 3 + 1] * disp;
     positions[i * 3 + 2] = pz + rawNorm[i * 3 + 2] * disp;
@@ -1663,7 +1607,7 @@ export interface ThalamusGemMeshData {
   innerNormals: Float32Array;
 }
 
-export function buildThalamusGemMeshData(scale = 1.38): ThalamusGemMeshData {
+export function buildThalamusGemMeshData(scale = 0.92): ThalamusGemMeshData {
   const rx = 0.2 * scale;
   const rz = 0.34 * scale;
   const ringPoint = (
@@ -1933,45 +1877,21 @@ export function buildVentralLightStringsMeshData(): VentralLightStringsMeshData 
     parts.push({ ...built, hash: seededRandom(seed) });
   };
 
-  // A. 6 Under-Base Catenary Light Loops
-  for (let i = 0; i < 6; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const tier = Math.floor(i / 2);
-    const sx = side * (0.48 + tier * 0.42);
-    const sz = -1.65 + tier * 0.72;
-    const sy = -0.34 - tier * 0.18;
-
-    const ex = side * (0.12 + tier * 0.1);
-    const ez = 0.48 + tier * 0.18;
-    const ey = -1.16 - tier * 0.06;
-
-    const mid1: [number, number, number] = [
-      sx * 0.85,
-      Math.min(sy, ey) - 0.44 - tier * 0.14,
-      (sz + ez) * 0.5 - 0.2,
-    ];
-    const mid2: [number, number, number] = [
-      ex * 1.35,
-      Math.min(sy, ey) - 0.58 - tier * 0.12,
-      (sz + ez) * 0.5 + 0.22,
-    ];
-    pushTube([[sx, sy, sz], mid1, mid2, [ex, ey, ez]], 0.017, 0.012, 100 + i * 31);
-  }
-
-  // B. 20 5-Point S-Curved Descending Bioluminescent Light-Strings
-  for (let i = 0; i < 20; i++) {
-    const t = i / 19;
+  // 16 bundled S-curved descending bioluminescent brainstem fiber-optic strands
+  // Anchored strictly at the bottom aperture of the brainstem collar (y <= -1.44)
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15;
     const angle = (t - 0.5) * Math.PI * 1.45 + (seededRandom(i * 19.3) - 0.5) * 0.22;
-    const rad = 0.08 + seededRandom(i * 43.1) * 0.24;
+    const rad = 0.03 + seededRandom(i * 43.1) * 0.09;
     const rx = Math.sin(angle) * rad;
-    const rz = 0.54 + Math.cos(angle) * rad * 0.85;
-    const ry = -1.14 - seededRandom(i * 11.7) * 0.24;
+    const rz = 0.5 + Math.cos(angle) * rad * 0.85;
+    const ry = -1.18 - seededRandom(i * 11.7) * 0.1;
 
-    const length = 2.2 + seededRandom(i * 67.9) * 1.55;
-    const sAmpX = (0.18 + seededRandom(i * 23.7) * 0.26) * Math.sign(Math.sin(angle) || 1);
-    const sAmpZ = 0.14 + seededRandom(i * 53.3) * 0.28;
-    const driftX = (seededRandom(i * 31.1) - 0.5) * 0.28 + Math.sin(angle) * 0.22;
-    const driftZ = 0.22 + seededRandom(i * 71.9) * 0.36;
+    const length = 1.85 + seededRandom(i * 67.9) * 1.25;
+    const sAmpX = (0.11 + seededRandom(i * 23.7) * 0.16) * Math.sign(Math.sin(angle) || 1);
+    const sAmpZ = 0.09 + seededRandom(i * 53.3) * 0.18;
+    const driftX = (seededRandom(i * 31.1) - 0.5) * 0.22 + Math.sin(angle) * 0.11;
+    const driftZ = 0.14 + seededRandom(i * 71.9) * 0.24;
 
     const p0: [number, number, number] = [rx, ry, rz];
     const p1: [number, number, number] = [
@@ -1995,7 +1915,7 @@ export function buildVentralLightStringsMeshData(): VentralLightStringsMeshData 
       rz + driftZ + sAmpZ * 0.35,
     ];
 
-    pushTube([p0, p1, p2, p3, p4], 0.024, 0.0045, 400 + i * 37);
+    pushTube([p0, p1, p2, p3, p4], 0.018, 0.0038, 400 + i * 37);
   }
 
   let totalVerts = 0;
@@ -2027,188 +1947,6 @@ export interface ArmorMeshData {
   bevelMasks: Float32Array;
 }
 
-function buildArmorPatchNonIndexed(opts: {
-  uSteps: number;
-  vSteps: number;
-  sign: -1 | 1;
-  evalUnitDir: (u: number, v: number) => [number, number, number];
-}): ArmorMeshData {
-  const { uSteps, vSteps, sign, evalUnitDir } = opts;
-  const vPositions: number[] = [];
-  const vUvs: number[] = [];
-  const vDomains: number[] = [];
-  const vBevels: number[] = [];
-  const indices: number[] = [];
-
-  const gridNormals: [number, number, number][] = [];
-  const gridMacro: [number, number, number][] = [];
-  const gridEndTapers: number[] = [];
-  const topOffset = 0.145;
-  const midOffset = 0.115;
-  const baseOffset = -0.02;
-
-  const pushTri = (a: number, b: number, c: number, refN: readonly [number, number, number]) => {
-    const ax = vPositions[a * 3];
-    const ay = vPositions[a * 3 + 1];
-    const az = vPositions[a * 3 + 2];
-    const ux = vPositions[b * 3] - ax;
-    const uy = vPositions[b * 3 + 1] - ay;
-    const uz = vPositions[b * 3 + 2] - az;
-    const vx = vPositions[c * 3] - ax;
-    const vy = vPositions[c * 3 + 1] - ay;
-    const vz = vPositions[c * 3 + 2] - az;
-    const cx = uy * vz - uz * vy;
-    const cy = uz * vx - ux * vz;
-    const cz = ux * vy - uy * vx;
-    if (cx * refN[0] + cy * refN[1] + cz * refN[2] >= 0) {
-      indices.push(a, b, c);
-    } else {
-      indices.push(a, c, b);
-    }
-  };
-
-  const stride = uSteps + 1;
-  for (let iv = 0; iv <= vSteps; iv++) {
-    const v = iv / vSteps;
-    for (let iu = 0; iu <= uSteps; iu++) {
-      const u = iu / uSteps;
-      const [ux, uy, uz] = evalUnitDir(u, v);
-      const pMacro = evalMacroHemispherePoint(ux, uy, uz, sign);
-      const nMacro = evalMacroSurfaceNormalVec(ux, uy, uz, sign);
-      const endTaper =
-        0.35 +
-        0.65 * smoothstepSigned(0.0, 0.12, u) * smoothstepSigned(1.0, 0.88, u);
-      gridMacro.push(pMacro);
-      gridNormals.push(nMacro);
-      gridEndTapers.push(endTaper);
-
-      vPositions.push(
-        pMacro[0] + nMacro[0] * topOffset * endTaper,
-        pMacro[1] + nMacro[1] * topOffset * endTaper,
-        pMacro[2] + nMacro[2] * topOffset * endTaper
-      );
-      vUvs.push(u, v);
-      vDomains.push(
-        DOMAIN_INDEX_LUT[classifyCorticalDomain3D(pMacro[0], pMacro[1], pMacro[2])]
-      );
-      vBevels.push(1.0);
-    }
-  }
-
-  for (let iv = 0; iv < vSteps; iv++) {
-    for (let iu = 0; iu < uSteps; iu++) {
-      const a = iv * stride + iu;
-      const b = a + 1;
-      const c = (iv + 1) * stride + iu + 1;
-      const d = (iv + 1) * stride + iu;
-      pushTri(a, b, c, gridNormals[a]);
-      pushTri(a, c, d, gridNormals[a]);
-    }
-  }
-
-  const ringGridIndices: number[] = [];
-  for (let iu = 0; iu < uSteps; iu++) ringGridIndices.push(iu);
-  for (let iv = 0; iv < vSteps; iv++) ringGridIndices.push(iv * stride + uSteps);
-  for (let iu = uSteps; iu > 0; iu--) ringGridIndices.push(vSteps * stride + iu);
-  for (let iv = vSteps; iv > 0; iv--) ringGridIndices.push(iv * stride);
-
-  const ringCount = ringGridIndices.length;
-  let rcx = 0;
-  let rcy = 0;
-  let rcz = 0;
-  for (const gIdx of ringGridIndices) {
-    rcx += gridMacro[gIdx][0];
-    rcy += gridMacro[gIdx][1];
-    rcz += gridMacro[gIdx][2];
-  }
-  rcx /= ringCount;
-  rcy /= ringCount;
-  rcz /= ringCount;
-
-  const midVerts: number[] = [];
-  const baseVerts: number[] = [];
-  const outVecs: [number, number, number][] = [];
-
-  for (let r = 0; r < ringCount; r++) {
-    const gIdx = ringGridIndices[r];
-    const pM = gridMacro[gIdx];
-    const nM = gridNormals[gIdx];
-    const endTaper = gridEndTapers[gIdx];
-    const domIdx = vDomains[gIdx];
-    const dx = pM[0] - rcx;
-    const dy = pM[1] - rcy;
-    const dz = pM[2] - rcz;
-    const dl = Math.max(1e-6, Math.hypot(dx, dy, dz));
-    const out: [number, number, number] = [dx / dl, dy / dl, dz / dl];
-    outVecs.push(out);
-
-    const midIdx = vPositions.length / 3;
-    vPositions.push(
-      pM[0] + nM[0] * midOffset * endTaper + out[0] * 0.018,
-      pM[1] + nM[1] * midOffset * endTaper + out[1] * 0.018,
-      pM[2] + nM[2] * midOffset * endTaper + out[2] * 0.018
-    );
-    vUvs.push(vUvs[gIdx * 2], vUvs[gIdx * 2 + 1]);
-    vDomains.push(domIdx);
-    vBevels.push(0.25);
-    midVerts.push(midIdx);
-
-    const baseIdx = vPositions.length / 3;
-    vPositions.push(
-      pM[0] + nM[0] * baseOffset,
-      pM[1] + nM[1] * baseOffset,
-      pM[2] + nM[2] * baseOffset
-    );
-    vUvs.push(vUvs[gIdx * 2], vUvs[gIdx * 2 + 1]);
-    vDomains.push(domIdx);
-    vBevels.push(0.0);
-    baseVerts.push(baseIdx);
-  }
-
-  for (let r = 0; r < ringCount; r++) {
-    const rNext = (r + 1) % ringCount;
-    const t0 = ringGridIndices[r];
-    const t1 = ringGridIndices[rNext];
-    const m0 = midVerts[r];
-    const m1 = midVerts[rNext];
-    const b0 = baseVerts[r];
-    const b1 = baseVerts[rNext];
-    const refOut = outVecs[r];
-
-    pushTri(t0, t1, m1, refOut);
-    pushTri(t0, m1, m0, refOut);
-    pushTri(m0, m1, b1, refOut);
-    pushTri(m0, b1, b0, refOut);
-  }
-
-  const idxArr = new Uint32Array(indices);
-  const posArr = new Float32Array(vPositions);
-  const idxNormals = computeVertexNormalsIndexed(posArr, idxArr);
-
-  const outCount = idxArr.length;
-  const positions = new Float32Array(outCount * 3);
-  const normals = new Float32Array(outCount * 3);
-  const uvs = new Float32Array(outCount * 2);
-  const domainIndices = new Float32Array(outCount);
-  const bevelMasks = new Float32Array(outCount);
-
-  for (let i = 0; i < outCount; i++) {
-    const vi = idxArr[i];
-    positions[i * 3] = posArr[vi * 3];
-    positions[i * 3 + 1] = posArr[vi * 3 + 1];
-    positions[i * 3 + 2] = posArr[vi * 3 + 2];
-    normals[i * 3] = idxNormals[vi * 3];
-    normals[i * 3 + 1] = idxNormals[vi * 3 + 1];
-    normals[i * 3 + 2] = idxNormals[vi * 3 + 2];
-    uvs[i * 2] = vUvs[vi * 2];
-    uvs[i * 2 + 1] = vUvs[vi * 2 + 1];
-    domainIndices[i] = vDomains[vi];
-    bevelMasks[i] = vBevels[vi];
-  }
-
-  return { positions, normals, uvs, domainIndices, bevelMasks };
-}
-
 function buildBasisFromUp(upDir: readonly [number, number, number]): {
   right: [number, number, number];
   up: [number, number, number];
@@ -2235,24 +1973,11 @@ function buildBasisFromUp(upDir: readonly [number, number, number]): {
 }
 
 function buildArmorPortParts(
-  sign: -1 | 1,
-  evalDir: (u: number, v: number) => [number, number, number],
-  u: number,
-  v: number,
+  portPos: readonly [number, number, number],
+  norm: readonly [number, number, number],
+  domIdx: number,
   radius: number
 ): ArmorMeshData[] {
-  const [ux, uy, uz] = evalDir(u, v);
-  const pos = evalMacroHemispherePoint(ux, uy, uz, sign);
-  const norm = evalMacroSurfaceNormalVec(ux, uy, uz, sign);
-  const endTaper =
-    0.35 + 0.65 * smoothstepSigned(0.0, 0.12, u) * smoothstepSigned(1.0, 0.88, u);
-  const distOff = 0.148 * endTaper + 0.004;
-  const portPos: [number, number, number] = [
-    pos[0] + norm[0] * distOff,
-    pos[1] + norm[1] * distOff,
-    pos[2] + norm[2] * distOff,
-  ];
-  const domIdx = DOMAIN_INDEX_LUT[classifyCorticalDomain3D(pos[0], pos[1], pos[2])];
   const { right, up, fwd } = buildBasisFromUp(norm);
 
   const toWorld = (lx: number, ly: number, lz: number, center: readonly [number, number, number]): [number, number, number] => [
@@ -2403,88 +2128,21 @@ function buildArmorPortParts(
 export function buildArmorMeshData(): ArmorMeshData {
   const parts: ArmorMeshData[] = [];
 
-  for (const sign of [-1, 1] as const) {
-    const evalTemporalOccipitalArmor = (
-      u: number,
-      v: number
-    ): [number, number, number] => {
-      const uz = -0.54 + u * 1.48;
-      const rSlice = Math.sqrt(Math.max(0.015, 1 - uz * uz));
-      const alphaBot = -0.39 * Math.PI + 0.05 * smoothstepSigned(0.0, 0.25, u);
-      const templeArch = 0.22 * Math.exp(-Math.pow((u - 0.62) / 0.24, 2));
-      const mastoidRise = 0.08 * smoothstepSigned(0.32, 0.65, u);
-      const occipTaper = -0.14 * smoothstepSigned(0.84, 1.0, u);
-      const alphaTop = -0.12 * Math.PI + templeArch + mastoidRise + occipTaper;
-      const alpha = alphaBot + v * (alphaTop - alphaBot);
-      return [sign * rSlice * Math.cos(alpha), rSlice * Math.sin(alpha), uz];
-    };
-
-    parts.push(
-      buildArmorPatchNonIndexed({
-        uSteps: 34,
-        vSteps: 12,
-        sign,
-        evalUnitDir: evalTemporalOccipitalArmor,
-      })
-    );
-
-    const evalSubOrbitalPod = (u: number, v: number): [number, number, number] => {
-      const uz = -0.88 + u * 0.42;
-      const rSlice = Math.sqrt(Math.max(0.015, 1 - uz * uz));
-      const alphaBot = -0.42 * Math.PI;
-      const podLift = 0.1 * Math.exp(-Math.pow((u - 0.55) / 0.34, 2));
-      const alphaTop = -0.18 * Math.PI + podLift;
-      const alpha = alphaBot + v * (alphaTop - alphaBot);
-      return [sign * rSlice * Math.cos(alpha), rSlice * Math.sin(alpha), uz];
-    };
-
-    parts.push(
-      buildArmorPatchNonIndexed({
-        uSteps: 18,
-        vSteps: 7,
-        sign,
-        evalUnitDir: evalSubOrbitalPod,
-      })
-    );
-
-    const templePortSpecs: readonly [number, number, number][] = [
-      [0.24, 0.56, 0.048],
-      [0.38, 0.44, 0.046],
-      [0.54, 0.62, 0.064],
-      [0.66, 0.5, 0.048],
-      [0.78, 0.64, 0.052],
-      [0.88, 0.52, 0.044],
-    ];
-    for (const [pu, pv, pr] of templePortSpecs) {
-      parts.push(...buildArmorPortParts(sign, evalTemporalOccipitalArmor, pu, pv, pr));
-    }
-
-    const podPortSpecs: readonly [number, number, number][] = [
-      [0.36, 0.54, 0.042],
-      [0.68, 0.58, 0.048],
-    ];
-    for (const [pu, pv, pr] of podPortSpecs) {
-      parts.push(...buildArmorPortParts(sign, evalSubOrbitalPod, pu, pv, pr));
-    }
-  }
-
-  // Central tapered brainstem armor collar (open cylinder rotated X=+0.22, translated [0, -1.18, 0.58])
-  const cSeg = 24;
-  const rTop = 0.36;
-  const rBot = 0.16;
-  const halfH = 0.34;
-  const cosX = Math.cos(0.22);
-  const sinX = Math.sin(0.22);
-  const collarVertCount = cSeg * 6;
-  const cPos = new Float32Array(collarVertCount * 3);
-  const cNorm = new Float32Array(collarVertCount * 3);
-  const cUv = new Float32Array(collarVertCount * 2);
-  let cPtr = 0;
+  // Centered 2-Tier Tapered Brainstem Peduncle Socket (rotated X=+0.20, translated [0, -0.92, 0.56])
+  const cSeg = 28;
+  const rFlange = 0.46;
+  const rMid = 0.31;
+  const rBot = 0.15;
+  const yTop = 0.34;
+  const yMid = 0.08;
+  const yBot = -0.3;
+  const cosX = Math.cos(0.2);
+  const sinX = Math.sin(0.2);
 
   const xformPt = (lx: number, ly: number, lz: number): [number, number, number] => [
     lx,
-    ly * cosX - lz * sinX - 1.18,
-    ly * sinX + lz * cosX + 0.58,
+    ly * cosX - lz * sinX - 0.92,
+    ly * sinX + lz * cosX + 0.56,
   ];
   const xformN = (lx: number, ly: number, lz: number): [number, number, number] => {
     const ry = ly * cosX - lz * sinX;
@@ -2492,51 +2150,82 @@ export function buildArmorMeshData(): ArmorMeshData {
     const l = Math.max(1e-6, Math.hypot(lx, ry, rz));
     return [lx / l, ry / l, rz / l];
   };
-  const emitCollar = (pt: [number, number, number], n: [number, number, number], u: number, v: number) => {
-    cPos[cPtr * 3] = pt[0];
-    cPos[cPtr * 3 + 1] = pt[1];
-    cPos[cPtr * 3 + 2] = pt[2];
-    cNorm[cPtr * 3] = n[0];
-    cNorm[cPtr * 3 + 1] = n[1];
-    cNorm[cPtr * 3 + 2] = n[2];
-    cUv[cPtr * 2] = u;
-    cUv[cPtr * 2 + 1] = v;
-    cPtr++;
+
+  const buildTier = (
+    rUpper: number,
+    rLower: number,
+    yUpper: number,
+    yLower: number,
+    vUpper: number,
+    vLower: number,
+    bevelVal: number
+  ): ArmorMeshData => {
+    const vertCount = cSeg * 6;
+    const pos = new Float32Array(vertCount * 3);
+    const norm = new Float32Array(vertCount * 3);
+    const uv = new Float32Array(vertCount * 2);
+    let ptr = 0;
+
+    const emit = (pt: [number, number, number], n: [number, number, number], u: number, v: number) => {
+      pos[ptr * 3] = pt[0];
+      pos[ptr * 3 + 1] = pt[1];
+      pos[ptr * 3 + 2] = pt[2];
+      norm[ptr * 3] = n[0];
+      norm[ptr * 3 + 1] = n[1];
+      norm[ptr * 3 + 2] = n[2];
+      uv[ptr * 2] = u;
+      uv[ptr * 2 + 1] = v;
+      ptr++;
+    };
+
+    const slopeY = (rLower - rUpper) / Math.max(1e-4, yUpper - yLower);
+    for (let i = 0; i < cSeg; i++) {
+      const u0 = i / cSeg;
+      const u1 = (i + 1) / cSeg;
+      const a0 = u0 * Math.PI * 2;
+      const a1 = u1 * Math.PI * 2;
+      const s0 = Math.sin(a0);
+      const co0 = Math.cos(a0);
+      const s1 = Math.sin(a1);
+      const co1 = Math.cos(a1);
+
+      const t0 = xformPt(s0 * rUpper, yUpper, co0 * rUpper);
+      const b0 = xformPt(s0 * rLower, yLower, co0 * rLower);
+      const t1 = xformPt(s1 * rUpper, yUpper, co1 * rUpper);
+      const b1 = xformPt(s1 * rLower, yLower, co1 * rLower);
+      const n0 = xformN(s0, slopeY, co0);
+      const n1 = xformN(s1, slopeY, co1);
+
+      emit(t0, n0, u0, vUpper);
+      emit(b0, n0, u0, vLower);
+      emit(t1, n1, u1, vUpper);
+      emit(b0, n0, u0, vLower);
+      emit(b1, n1, u1, vLower);
+      emit(t1, n1, u1, vUpper);
+    }
+
+    return {
+      positions: pos,
+      normals: norm,
+      uvs: uv,
+      domainIndices: new Float32Array(vertCount).fill(3),
+      bevelMasks: new Float32Array(vertCount).fill(bevelVal),
+    };
   };
 
-  const slopeY = (rBot - rTop) / (2 * halfH);
-  for (let i = 0; i < cSeg; i++) {
-    const u0 = i / cSeg;
-    const u1 = (i + 1) / cSeg;
-    const a0 = u0 * Math.PI * 2;
-    const a1 = u1 * Math.PI * 2;
-    const s0 = Math.sin(a0);
-    const co0 = Math.cos(a0);
-    const s1 = Math.sin(a1);
-    const co1 = Math.cos(a1);
+  // Upper Flared Midbrain Saddle Ring
+  parts.push(buildTier(rFlange, rMid, yTop, yMid, 1.0, 0.55, 0.92));
+  // Lower Tapered Brainstem Nozzle
+  parts.push(buildTier(rMid, rBot, yMid, yBot, 0.55, 0.0, 0.78));
 
-    const t0 = xformPt(s0 * rTop, halfH, co0 * rTop);
-    const b0 = xformPt(s0 * rBot, -halfH, co0 * rBot);
-    const t1 = xformPt(s1 * rTop, halfH, co1 * rTop);
-    const b1 = xformPt(s1 * rBot, -halfH, co1 * rBot);
-    const n0 = xformN(s0, slopeY, co0);
-    const n1 = xformN(s1, slopeY, co1);
-
-    emitCollar(t0, n0, u0, 1);
-    emitCollar(b0, n0, u0, 0);
-    emitCollar(t1, n1, u1, 1);
-    emitCollar(b0, n0, u0, 0);
-    emitCollar(b1, n1, u1, 0);
-    emitCollar(t1, n1, u1, 1);
+  // 6 Ringed 22k Gold Micro-Ports around the collar waist
+  const slopeLower = (rBot - rMid) / Math.max(1e-4, yMid - yBot);
+  for (let k = 0; k < 6; k++) {
+    const ang = (k / 6) * Math.PI * 2 + 0.26;
+    const pt = xformPt(Math.sin(ang) * (rMid + 0.006), 0.06, Math.cos(ang) * (rMid + 0.006));
+    const n = xformN(Math.sin(ang), slopeLower, Math.cos(ang));
+    parts.push(...buildArmorPortParts(pt, n, 3, 0.034));
   }
-
-  parts.push({
-    positions: cPos,
-    normals: cNorm,
-    uvs: cUv,
-    domainIndices: new Float32Array(collarVertCount).fill(3),
-    bevelMasks: new Float32Array(collarVertCount).fill(0.8),
-  });
 
   let totalVerts = 0;
   for (const p of parts) totalVerts += p.positions.length / 3;
@@ -2586,18 +2275,7 @@ export function buildInternalNeuralArborMeshData(): InternalNeuralArborMeshData 
   const synDom: number[] = [];
   const synPhase: number[] = [];
 
-  // 7 primary spherical targets per hemisphere covering Frontal, Parietal, Temporal, Occipital & Hub
-  const primaryDirs: readonly [number, number, number][] = [
-    [0.44, 0.24, -0.84], // Prefrontal pole
-    [0.72, 0.42, -0.52], // Dorsolateral frontal
-    [0.64, 0.72, 0.04],  // Central motor/parietal crown
-    [0.86, 0.14, 0.22],  // Lateral sylvian / temporal ridge
-    [0.78, -0.34, -0.18], // Anterior-ventral temporal belly
-    [0.62, 0.46, 0.62],  // Posterior parietal / precuneus
-    [0.48, 0.08, 0.86],  // Occipital pole
-  ];
-
-  const scaleToInterior = (
+  const lobeInteriorPt = (
     ux: number,
     uy: number,
     uz: number,
@@ -2611,9 +2289,9 @@ export function buildInternalNeuralArborMeshData(): InternalNeuralArborMeshData 
       uz / l,
       sign
     );
-    const rootX = sign * 0.14;
-    const rootY = 0.34;
-    const rootZ = -0.02;
+    const rootX = sign * 0.28;
+    const rootY = 0.48;
+    const rootZ = Math.max(-1.2, Math.min(1.1, uz * 1.1));
     return [
       rootX + (surf[0] - rootX) * radialFrac,
       rootY + (surf[1] - rootY) * radialFrac,
@@ -2622,71 +2300,121 @@ export function buildInternalNeuralArborMeshData(): InternalNeuralArborMeshData 
   };
 
   for (const sign of [-1, 1] as const) {
-    const root: [number, number, number] = [sign * 0.14, 0.34, -0.02];
+    const sideSeed = sign > 0 ? 100 : 200;
 
-    for (let ti = 0; ti < primaryDirs.length; ti++) {
-      const [dx, dy, dz] = primaryDirs[ti];
-      const seed = (sign > 0 ? 100 : 200) + ti * 23;
-      const wobbleY = (seededRandom(seed + 1) - 0.5) * 0.18;
-      const wobbleZ = (seededRandom(seed + 2) - 0.5) * 0.18;
+    // 1. Bilateral C-Shaped Corpus Callosum Arch
+    const callosumPts: [number, number, number][] = [
+      [sign * 0.18, 0.08, -1.12],
+      [sign * 0.26, 0.46, -1.42],
+      [sign * 0.32, 0.84, -0.58],
+      [sign * 0.32, 0.9, 0.32],
+      [sign * 0.26, 0.56, 1.18],
+      [sign * 0.2, 0.2, 1.0],
+    ];
+    tubeParts.push({
+      ...buildPureTaperedTubeNonIndexed(callosumPts, 24, 5, 0.014, 0.008),
+      domainIdx: 4,
+      hash: seededRandom(sideSeed + 5),
+    });
 
-      const mid1 = scaleToInterior(dx * 0.88, dy + 0.12 + wobbleY, dz + wobbleZ * 0.5, sign, 0.38);
-      const mid2 = scaleToInterior(dx, dy + wobbleY * 0.5, dz + wobbleZ, sign, 0.62);
-      const tip = scaleToInterior(dx, dy, dz, sign, 0.76);
-      const domIdx = DOMAIN_INDEX_LUT[classifyCorticalDomain3D(tip[0], tip[1], tip[2])];
+    // 2. Five Curved Lobe-Following Fasciculi + Curved Terminal Cortical Forks
+    const fasciculi: Array<{
+      pts: [number, number, number][];
+      domainIdx: number;
+      forkBias: [number, number, number];
+    }> = [
+      {
+        // Prefrontal Forceps Minor
+        pts: [
+          [sign * 0.26, 0.46, -1.36],
+          lobeInteriorPt(0.42, 0.28, -0.78, sign, 0.56),
+          lobeInteriorPt(0.46, 0.18, -0.9, sign, 0.78),
+        ],
+        domainIdx: 0,
+        forkBias: [sign * 0.18, 0.14, -0.2],
+      },
+      {
+        // Superior Frontal Corona
+        pts: [
+          [sign * 0.32, 0.78, -0.72],
+          lobeInteriorPt(0.58, 0.62, -0.52, sign, 0.58),
+          lobeInteriorPt(0.68, 0.52, -0.58, sign, 0.78),
+        ],
+        domainIdx: 0,
+        forkBias: [sign * 0.16, 0.16, -0.14],
+      },
+      {
+        // Parietal Crown Corona
+        pts: [
+          [sign * 0.32, 0.88, 0.08],
+          lobeInteriorPt(0.56, 0.78, 0.08, sign, 0.58),
+          lobeInteriorPt(0.66, 0.72, 0.14, sign, 0.78),
+        ],
+        domainIdx: 1,
+        forkBias: [sign * 0.18, 0.14, 0.16],
+      },
+      {
+        // Occipital Forceps Major
+        pts: [
+          [sign * 0.26, 0.56, 1.14],
+          lobeInteriorPt(0.48, 0.28, 0.76, sign, 0.58),
+          lobeInteriorPt(0.46, 0.14, 0.9, sign, 0.78),
+        ],
+        domainIdx: 3,
+        forkBias: [sign * 0.16, -0.12, 0.22],
+      },
+      {
+        // Arcuate / Temporal C-Hook sweeping around the Sylvian cleft into the Temporal thumb
+        pts: [
+          [sign * 0.32, 0.76, 0.52],
+          [sign * 0.96, 0.42, 0.68],
+          [sign * 1.32, -0.18, 0.36],
+          [sign * 1.46, -0.52, -0.24],
+          [sign * 1.24, -0.56, -0.88],
+        ],
+        domainIdx: 2,
+        forkBias: [sign * 0.14, -0.14, -0.18],
+      },
+    ];
 
-      const primaryTube = buildPureTaperedTubeNonIndexed(
-        [root, mid1, mid2, tip],
-        18,
-        5,
-        0.025,
-        0.0085
-      );
+    for (let ti = 0; ti < fasciculi.length; ti++) {
+      const f = fasciculi[ti];
+      const seed = sideSeed + (ti + 1) * 29;
       tubeParts.push({
-        ...primaryTube,
-        domainIdx: domIdx,
+        ...buildPureTaperedTubeNonIndexed(f.pts, 20, 5, 0.013, 0.0045),
+        domainIdx: f.domainIdx,
+        hash: seededRandom(seed + 1),
+      });
+
+      const lastIdx = f.pts.length - 1;
+      const tip = f.pts[lastIdx];
+      synPos.push(tip[0], tip[1], tip[2]);
+      synAcc.push(ti % 2);
+      synDom.push(f.domainIdx);
+      synPhase.push(seededRandom(seed + 2));
+
+      // One short curved terminal cortical fork
+      const forkStart = f.pts[Math.max(1, lastIdx - 1)];
+      const forkMid: [number, number, number] = [
+        forkStart[0] + (tip[0] - forkStart[0]) * 0.48 + f.forkBias[0] * 0.45,
+        forkStart[1] + (tip[1] - forkStart[1]) * 0.48 + f.forkBias[1] * 0.55,
+        forkStart[2] + (tip[2] - forkStart[2]) * 0.48 + f.forkBias[2] * 0.45,
+      ];
+      const forkTip: [number, number, number] = [
+        tip[0] + f.forkBias[0],
+        tip[1] + f.forkBias[1],
+        tip[2] + f.forkBias[2],
+      ];
+      tubeParts.push({
+        ...buildPureTaperedTubeNonIndexed([forkStart, forkMid, forkTip], 12, 5, 0.0075, 0.0035),
+        domainIdx: f.domainIdx,
         hash: seededRandom(seed + 3),
       });
 
-      synPos.push(mid2[0], mid2[1], mid2[2], tip[0], tip[1], tip[2]);
-      synAcc.push(ti % 2, (ti + 1) % 2);
-      synDom.push(domIdx, domIdx);
-      synPhase.push(seededRandom(seed + 4), seededRandom(seed + 5));
-
-      // Two organic sub-branches bifurcating from mid1 / mid2 inside the clear lobe
-      for (let bi = 0; bi < 2; bi++) {
-        const bSeed = seed + 40 + bi * 17;
-        const branchStart = bi === 0 ? mid1 : mid2;
-        const bx = dx + (seededRandom(bSeed + 1) - 0.35) * 0.42;
-        const by = dy + (seededRandom(bSeed + 2) - 0.45) * 0.44;
-        const bz = dz + (seededRandom(bSeed + 3) - 0.5) * 0.44;
-        const bMid = scaleToInterior(bx, by, bz, sign, bi === 0 ? 0.56 : 0.68);
-        const bTip = scaleToInterior(
-          bx + (seededRandom(bSeed + 4) - 0.5) * 0.16,
-          by + (seededRandom(bSeed + 5) - 0.5) * 0.16,
-          bz + (seededRandom(bSeed + 6) - 0.5) * 0.16,
-          sign,
-          0.74
-        );
-        const bDom = DOMAIN_INDEX_LUT[classifyCorticalDomain3D(bTip[0], bTip[1], bTip[2])];
-        const subTube = buildPureTaperedTubeNonIndexed(
-          [branchStart, bMid, bTip],
-          12,
-          5,
-          0.013,
-          0.0055
-        );
-        tubeParts.push({
-          ...subTube,
-          domainIdx: bDom,
-          hash: seededRandom(bSeed + 7),
-        });
-
-        synPos.push(bTip[0], bTip[1], bTip[2]);
-        synAcc.push((ti + bi) % 2);
-        synDom.push(bDom);
-        synPhase.push(seededRandom(bSeed + 8));
-      }
+      synPos.push(forkTip[0], forkTip[1], forkTip[2]);
+      synAcc.push((ti + 1) % 2);
+      synDom.push(f.domainIdx);
+      synPhase.push(seededRandom(seed + 4));
     }
   }
 

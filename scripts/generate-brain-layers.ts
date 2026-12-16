@@ -920,7 +920,7 @@ async function renderCrystalBrainReferenceRaw(
     });
   }
 
-  const thalamus = buildThalamusGemMeshData(1.38);
+  const thalamus = buildThalamusGemMeshData(0.92);
   for (let i = 0; i < thalamus.innerPositions.length; i += 9) {
     const vA = i / 3;
     const vB = vA + 1;
@@ -962,7 +962,7 @@ async function renderCrystalBrainReferenceRaw(
       const vA = i / 3;
       const vB = vA + 1;
       const vC = vA + 2;
-      const inflate = kind === "arbor" ? 0.014 : kind === "light-string" ? 0.016 : 0;
+      const inflate = kind === "arbor" ? 0.008 : kind === "light-string" ? 0.011 : 0;
       const w0 = xformWorldPos(
         positions[vA * 3] + normals[vA * 3] * inflate,
         positions[vA * 3 + 1] + normals[vA * 3 + 1] * inflate,
@@ -1087,9 +1087,9 @@ async function renderCrystalBrainReferenceRaw(
   };
 
   const arbor = buildInternalNeuralArborMeshData();
-  const leftHemi = buildHemisphereMeshData(-1, 56);
-  const rightHemi = buildHemisphereMeshData(1, 56);
-  const cereb = buildCerebellumMeshData(20);
+  const leftHemi = buildHemisphereMeshData(-1, 64);
+  const rightHemi = buildHemisphereMeshData(1, 64);
+  const cereb = buildCerebellumMeshData(24);
   const strings = buildVentralLightStringsMeshData();
 
   pushNonIndexedMesh("arbor", arbor.positions, arbor.normals, arbor.uvs, arbor.branchHashes, "none");
@@ -1146,11 +1146,11 @@ async function renderCrystalBrainReferenceRaw(
         const br = goldMix * 0.98 + (1 - goldMix) * 0.62;
         const bg = goldMix * 0.68 + (1 - goldMix) * 0.28;
         const bb = goldMix * 0.26 + (1 - goldMix) * 0.98;
-        const gain = (0.58 + 0.56 * core) * (0.62 + 0.68 * pulse);
-        sr = (br + pulse * 0.35) * gain;
-        sg = (bg + pulse * 0.28) * gain;
-        sb = (bb + pulse * 0.22) * gain;
-        sa = clamp01((0.40 + 0.48 * core + pulse * 0.28) * tip);
+        const gain = (0.34 + 0.36 * core) * (0.58 + 0.52 * pulse);
+        sr = (br + pulse * 0.25) * gain;
+        sg = (bg + pulse * 0.2) * gain;
+        sb = (bb + pulse * 0.16) * gain;
+        sa = clamp01((0.18 + 0.28 * core + pulse * 0.16) * tip);
       } else if (t.kind === "light-string") {
         additive = true;
         const tipFade = smoothstepVal(1.0, 0.64, u) * smoothstepVal(0.0, 0.05, u);
@@ -1177,17 +1177,21 @@ async function renderCrystalBrainReferenceRaw(
       } else if (t.kind === "cortex-back" || t.kind === "cereb-back") {
         const ndv = clamp01(Math.abs(nx * vx + ny * vy + nz * vz));
         const backFresnel = Math.pow(1 - ndv, 2.8);
-        const hairline = t.kind === "cortex-back" ? Math.pow(smoothstepVal(0.76, 0.99, sVal), 3.6) : Math.pow(smoothstepVal(0.66, 0.98, sVal), 2.8);
-        sr = 0.14 + 0.42 * backFresnel + hairline * 0.26;
-        sg = 0.08 + 0.24 * backFresnel + hairline * 0.14;
-        sb = 0.28 + 0.64 * backFresnel + hairline * 0.24;
+        const sulcalSoft = Math.pow(smoothstepVal(0.34, 0.86, sVal), 1.65);
+        const sulcalCore = Math.pow(smoothstepVal(0.68, 0.98, sVal), 2.3);
+        const foliaEdge = Math.pow(smoothstepVal(0.48, 0.94, sVal), 2.0);
+        const hairline = t.kind === "cortex-back" ? sulcalSoft * 0.46 + sulcalCore * 0.72 : foliaEdge;
+        sr = 0.14 + 0.42 * backFresnel + hairline * 0.24;
+        sg = 0.08 + 0.24 * backFresnel + hairline * 0.13;
+        sb = 0.28 + 0.64 * backFresnel + hairline * 0.26;
         sa = clamp01(0.035 + backFresnel * 0.32 + hairline * 0.16);
       } else {
-        // FrontSide smoked-quartz crystal shell
+        // FrontSide smoked-quartz crystal shell + gentle gyral shoulder illumination
+        const baseNdv = clamp01(Math.abs(nx * vx + ny * vy + nz * vz));
         if (t.kind === "cortex-front") {
           const [nsx, nsy] = sampleNormal(u, v);
           nx += nsx * 0.34;
-          ny += nsy * 0.20;
+          ny += nsy * 0.2;
           nz -= nsy * 0.34;
           const nnl = Math.max(1e-6, Math.hypot(nx, ny, nz));
           nx /= nnl;
@@ -1210,15 +1214,20 @@ async function renderCrystalBrainReferenceRaw(
         const rimSpec = Math.pow(Math.max(0, rrX * vx + rrY * vy + rrZ * vz), 90);
 
         const glint = Math.min(1.8, keySpec * 1.45 + rimSpec * 1.1);
+        const sulcalSoft = Math.pow(smoothstepVal(0.34, 0.86, sVal), 1.65);
+        const sulcalCore = Math.pow(smoothstepVal(0.68, 0.98, sVal), 2.3);
+        const foliaEdge = Math.pow(smoothstepVal(0.48, 0.94, sVal), 2.0);
         const hairline = t.kind === "cortex-front"
-          ? Math.max(Math.pow(smoothstepVal(0.76, 0.99, sVal), 3.6), smoothstepVal(0.45, 0.88, sampleMaskR(u, v)) * 0.42 * Math.pow(smoothstepVal(0.76, 0.99, sVal), 3.6))
-          : Math.pow(smoothstepVal(0.66, 0.98, sVal), 2.8);
+          ? sulcalSoft * 0.46 + sulcalCore * 0.72 + smoothstepVal(0.45, 0.88, sampleMaskR(u, v)) * sulcalSoft * 0.22
+          : foliaEdge;
+        const gyralCrown = 1 - smoothstepVal(0.28, 0.76, sVal);
+        const gyralRim = t.kind === "cortex-front" ? gyralCrown * Math.pow(1 - baseNdv, 1.85) : 0;
 
-        const edgeLock = clamp01(fresnel * 0.94 + glint * 0.65 + hairline * 0.58);
+        const edgeLock = clamp01(fresnel * 0.94 + glint * 0.65 + hairline * 0.46 + gyralRim * 0.30);
         sa = clamp01(0.055 + (0.86 - 0.055) * edgeLock);
-        sr = 0.08 + 0.62 * fresnel + 1.18 * glint + hairline * 0.56;
-        sg = 0.04 + 0.36 * fresnel + 1.14 * glint + hairline * 0.34;
-        sb = 0.16 + 0.88 * fresnel + 1.28 * glint + hairline * 0.48;
+        sr = 0.08 + 0.62 * fresnel + 0.24 * gyralRim + 1.18 * glint + hairline * 0.44;
+        sg = 0.04 + 0.36 * fresnel + 0.14 * gyralRim + 1.14 * glint + hairline * 0.24;
+        sb = 0.16 + 0.88 * fresnel + 0.36 * gyralRim + 1.28 * glint + hairline * 0.48;
       }
 
       if (sa < 0.008) return;
@@ -1255,7 +1264,7 @@ async function renderCrystalBrainReferenceRaw(
         if (px < 0 || px >= size) continue;
         const d = Math.hypot(dx, dy) / rad;
         if (d > 1) continue;
-        const g = Math.pow(1 - d, 2.2) * 0.68;
+        const g = Math.pow(1 - d, 2.2) * 0.42;
         const idx = py * size + px;
         const o4 = idx * 4;
         accum[o4] += (isGold ? 1.15 : 0.78) * g;
@@ -1433,11 +1442,11 @@ async function main(): Promise<void> {
 
   await Promise.all([
     sharp(crystalHero960, { raw: { width: heroRefSize, height: heroRefSize, channels: 4 } })
-      .avif({ quality: 48, effort: 6 })
+      .avif({ quality: 46, effort: 6 })
       .toFile(heroFallbackAvifPath),
     sharp(crystalHero960, { raw: { width: heroRefSize, height: heroRefSize, channels: 4 } })
-      .resize(832, 832)
-      .webp({ quality: 52, alphaQuality: 46, smartSubsample: true, effort: 6 })
+      .resize(768, 768)
+      .webp({ quality: 48, alphaQuality: 44, smartSubsample: true, effort: 6 })
       .toFile(heroFallbackWebpPath),
     sharp(projectBackdropSvg)
       .composite([{ input: heroSprite500, left: 30, top: 20 }])

@@ -203,14 +203,14 @@ export function createInternalNeuralArborShaderParams(
         baseHue = mix(baseHue, domainAccent, domainHover * 0.75);
 
         float taperTip = smoothstep(1.0, 0.76, vUv.x);
-        float energy = 0.52 + 0.65 * actionPulse + voiceFlash * 0.45 + domainHover * 0.72;
-        vec3 darkCol = mix(baseHue, vec3(1.36, 1.22, 1.04), clamp(actionPulse * 0.46 + voiceFlash * 0.22, 0.0, 0.85)) *
-          (0.66 + 0.54 * core) * energy;
-        vec3 lightCol = mix(baseHue * 0.68, baseHue * 0.96, actionPulse * 0.45) *
-          (0.62 + 0.46 * core) * (0.72 + domainHover * 0.48);
+        float energy = 0.28 + 0.36 * actionPulse + voiceFlash * 0.28 + domainHover * 0.82;
+        vec3 darkCol = mix(baseHue, vec3(1.16, 1.04, 0.92), clamp(actionPulse * 0.34 + voiceFlash * 0.18, 0.0, 0.72)) *
+          (0.56 + 0.46 * core) * energy;
+        vec3 lightCol = mix(baseHue * 0.62, baseHue * 0.88, actionPulse * 0.38) *
+          (0.52 + 0.40 * core) * (0.54 + domainHover * 0.56);
         vec3 finalCol = mix(darkCol, lightCol, uIsLight);
 
-        float alpha = clamp((0.38 + 0.50 * core + actionPulse * 0.28 + domainHover * 0.24) * taperTip * mix(1.0, 0.86, uIsLight) * vis, 0.0, 0.95);
+        float alpha = clamp((0.18 + 0.28 * core + actionPulse * 0.16 + domainHover * 0.32) * taperTip * mix(1.0, 0.82, uIsLight) * vis, 0.0, 0.82);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(finalCol, alpha);
       }
@@ -305,6 +305,7 @@ export function createCorticalCrystalShaderParams(opts: {
         vec3 toCam = cameraPosition - vWorldPos;
         float camDist = length(toCam);
         vec3 V = toCam / max(1e-4, camDist);
+        float baseNdv = clamp(abs(dot(baseN, V)), 0.0, 1.0);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
         float hasActive = step(-0.5, uActiveDomain);
@@ -323,10 +324,13 @@ export function createCorticalCrystalShaderParams(opts: {
           bronzeBright
         );
 
-        // Hair-thin internal sulcal optical filaments (no wide painted valleys)
-        float hairlineCrease = pow(smoothstep(0.76, 0.99, vSulcusDepth), 3.6);
+        // Continuous gossamer sulcal valley illumination + crisp major fissure core + 3D gyral shoulder rim
+        float sulcalSoft = pow(smoothstep(0.34, 0.86, vSulcusDepth), 1.65);
+        float sulcalCore = pow(smoothstep(0.68, 0.98, vSulcusDepth), 2.3);
         float maskArtery = smoothstep(0.45, 0.88, texture2D(uMaskMap, vUv).r);
-        float sulcalFilament = max(hairlineCrease, maskArtery * 0.42 * hairlineCrease);
+        float sulcalFilament = sulcalSoft * 0.46 + sulcalCore * 0.72 + maskArtery * sulcalSoft * 0.22;
+        float gyralCrown = 1.0 - smoothstep(0.28, 0.76, vSulcusDepth);
+        float gyralRim = gyralCrown * pow(1.0 - baseNdv, 1.85);
 
         float pulseWave = 0.5 + 0.5 * sin(
           length(vLocalPos) * 2.8 - (1.0 - uReducedMotion) * uTime * 2.3
@@ -350,11 +354,11 @@ export function createCorticalCrystalShaderParams(opts: {
           mix(beerBack * 0.72, lightQuartzRim, backFresnel * 0.65),
           uIsLight
         );
-        backCol += mix(bronzeBright, plumBright, 0.5) * sulcalFilament * (0.24 + 0.28 * pulseCrest) * mix(1.0, 0.75, uIsLight);
+        backCol += mix(plumBright, bronzeBright, 0.35) * sulcalFilament * (0.20 + 0.24 * pulseCrest) * mix(1.0, 0.75, uIsLight);
         backCol += domainAccent * backFresnel * domainHover * 0.42;
 
         float backAlpha = clamp(
-          (mix(0.035, 0.075, uIsLight) + backFresnel * mix(0.32, 0.36, uIsLight) + sulcalFilament * 0.18) * diveVis,
+          (mix(0.035, 0.075, uIsLight) + backFresnel * mix(0.32, 0.36, uIsLight) + sulcalFilament * 0.16) * diveVis,
           0.0,
           0.44
         );
@@ -362,7 +366,7 @@ export function createCorticalCrystalShaderParams(opts: {
         gl_FragColor = vec4(backCol, backAlpha);
         `
             : /* glsl */ `
-        // FrontSide outer cut-quartz crystal shell: zero diffuse wax, razor Fresnel contours & pinpoint diamond glints
+        // FrontSide outer cut-quartz crystal shell: zero diffuse wax, razor Fresnel contours, gyral shoulders & pinpoint diamond glints
         float fresnel = pow(1.0 - ndv, 3.4);
         float bevelGlint = evalBevelCreaseGlint(vWorldNormal, fresnel, camDist * 0.38);
 
@@ -378,10 +382,10 @@ export function createCorticalCrystalShaderParams(opts: {
 
         vec3 darkSurface =
           beerFront * 0.18 +
-          darkRimCol * (fresnel * 0.92 + bevelGlint * 0.64) +
+          darkRimCol * (fresnel * 0.92 + bevelGlint * 0.64 + gyralRim * 0.38) +
           mix(vec3(1.18, 1.16, 1.28), bronzeBright, 0.25) * pinpointGlint * 1.18;
         vec3 lightSurface =
-          mix(beerFront * 0.42, lightQuartzInk, clamp(fresnel * 0.78 + bevelGlint * 0.52, 0.0, 1.0)) +
+          mix(beerFront * 0.42, lightQuartzInk, clamp(fresnel * 0.78 + bevelGlint * 0.52 + gyralRim * 0.30, 0.0, 1.0)) +
           vec3(0.98, 0.96, 1.0) * pinpointGlint * 0.78;
 
         vec3 color = mix(darkSurface, lightSurface, uIsLight);
@@ -391,12 +395,16 @@ export function createCorticalCrystalShaderParams(opts: {
           0.8,
           0.5 + 0.5 * sin(vLocalPos.x * 2.4 + vLocalPos.z * 1.9 + vLocalPos.y * 1.7)
         );
-        vec3 filamentHue = mix(mix(bronzeBright, plumBright, colorSel), domainAccent, domainHover * 0.75);
-        color += filamentHue * sulcalFilament * (0.48 + 0.56 * pulseCrest) * mix(1.0, 0.78, uIsLight) * (1.0 + domainHover * 0.85);
+        vec3 filamentHue = mix(
+          mix(plumBright, bronzeBright, 0.26 + 0.38 * sulcalCore * colorSel),
+          domainAccent,
+          domainHover * 0.75
+        );
+        color += filamentHue * sulcalFilament * (0.38 + 0.42 * pulseCrest) * mix(1.0, 0.76, uIsLight) * (1.0 + domainHover * 0.85);
         color += domainAccent * (fresnel * 0.85 + bevelGlint * 0.45) * domainHover;
 
         float edgeLock = clamp(
-          fresnel * 0.94 + bevelGlint * 0.72 + pinpointGlint * 0.65 + sulcalFilament * 0.58 + domainHover * 0.22,
+          fresnel * 0.94 + bevelGlint * 0.72 + pinpointGlint * 0.65 + sulcalFilament * 0.46 + gyralRim * 0.30 + domainHover * 0.22,
           0.0,
           1.0
         );
@@ -631,7 +639,7 @@ export function createCerebellumCrystalShaderParams(opts: {
         vec3 bronzeBright = mix(uPrimary, vec3(0.95, 0.66, 0.28), 0.42);
         vec3 plumBright = mix(uSecondary, vec3(0.74, 0.36, 0.96), 0.52);
         vec3 cereCrystal = evalBeerLambertCrystalTint(uSecondary, uPrimary, 0.46, fresnel, uIsLight);
-        float foliaEdge = pow(smoothstep(0.66, 0.98, vSulcusDepth), 2.8);
+        float foliaEdge = pow(smoothstep(0.48, 0.94, vSulcusDepth), 2.0);
         float pulse = pow(0.5 + 0.5 * sin(vLocalPos.y * 8.0 - (1.0 - uReducedMotion) * uTime * 2.2), 3.5);
 
         ${

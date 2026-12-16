@@ -121,8 +121,8 @@ function buildSparseGlintsGeometry(
     positions[outIdx * 3 + 2] = arbor.synapsePositions[i * 3 + 2];
     accents[outIdx] = arbor.synapseAccents[i];
     domains[outIdx] = arbor.synapseDomains[i];
-    scales[outIdx] = 1.05;
-    coreProx[outIdx] = 0.88;
+    scales[outIdx] = 0.76;
+    coreProx[outIdx] = 0.68;
     gyriPhase[outIdx] = arbor.synapsePhases[i];
   }
 
@@ -137,7 +137,7 @@ function buildSparseGlintsGeometry(
 }
 
 function buildBufferGeoFromHemisphere(sign: -1 | 1): BufferGeometry {
-  const data = buildHemisphereMeshData(sign, 56);
+  const data = buildHemisphereMeshData(sign, 64);
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(data.positions, 3));
   geo.setAttribute("normal", new Float32BufferAttribute(data.normals, 3));
@@ -149,7 +149,7 @@ function buildBufferGeoFromHemisphere(sign: -1 | 1): BufferGeometry {
 }
 
 function buildBufferGeoFromCerebellum(): BufferGeometry {
-  const data = buildCerebellumMeshData(20);
+  const data = buildCerebellumMeshData(24);
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(data.positions, 3));
   geo.setAttribute("normal", new Float32BufferAttribute(data.normals, 3));
@@ -187,7 +187,7 @@ function buildBufferGeoFromThalamus(): {
   gemGeo: BufferGeometry;
   innerCoreGeo: BufferGeometry;
 } {
-  const data = buildThalamusGemMeshData(1.38);
+  const data = buildThalamusGemMeshData(0.92);
   const gemGeo = new BufferGeometry();
   gemGeo.setAttribute("position", new Float32BufferAttribute(data.gemPositions, 3));
   gemGeo.setAttribute("normal", new Float32BufferAttribute(data.gemNormals, 3));
@@ -774,15 +774,7 @@ export function BrainSiliconStack({
           <shaderMaterial ref={armorMatRef} args={[sceneSpecs.armorShader]} />
         </mesh>
 
-        {/* Bucket 1: Internal Glowing 3D Fiber-Optic Neural Arbor Visible Through Clear Cortex */}
-        <mesh geometry={sceneSpecs.internalArborGeo} renderOrder={1}>
-          <shaderMaterial
-            ref={internalArborMatRef}
-            args={[sceneSpecs.internalArborShader]}
-          />
-        </mesh>
-
-        {/* Recessed Thalamic Crystal Gem inside Interhemispheric Fissure */}
+        {/* Recessed Thalamic Crystal Core + Two-Pass Faceted Gem inside Interhemispheric Fissure */}
         <group ref={coreCrystalRef} position={[0, sceneSpecs.coreSaddleY, 0.05]}>
           <mesh geometry={sceneSpecs.thalamusInnerCoreGeo} renderOrder={1}>
             <shaderMaterial
@@ -796,7 +788,7 @@ export function BrainSiliconStack({
               args={[sceneSpecs.centralCoreBackShaderParams]}
             />
           </mesh>
-          <mesh geometry={sceneSpecs.thalamusCrystalGeo} renderOrder={3}>
+          <mesh geometry={sceneSpecs.thalamusCrystalGeo} renderOrder={4}>
             <shaderMaterial
               ref={centralCoreFrontMatRef}
               args={[sceneSpecs.centralCoreFrontShaderParams]}
@@ -824,10 +816,24 @@ export function BrainSiliconStack({
           />
         </mesh>
 
-        {/* Bucket 3 (FrontSide): Near Smoked-Quartz Crystal Shells + Pointer Interaction */}
+        {/* Bucket 3: Subtle Curved Sub-Cortical White-Matter Arcs & Brainstem Light-Strings */}
+        <mesh geometry={sceneSpecs.internalArborGeo} renderOrder={3}>
+          <shaderMaterial
+            ref={internalArborMatRef}
+            args={[sceneSpecs.internalArborShader]}
+          />
+        </mesh>
+        <mesh geometry={sceneSpecs.lightStringsGeo} renderOrder={3}>
+          <shaderMaterial
+            ref={lightStringsMatRef}
+            args={[sceneSpecs.lightStringsShader]}
+          />
+        </mesh>
+
+        {/* Bucket 4 (FrontSide): Near Smoked-Quartz Crystal Shells Refracting Over Internal Arcs */}
         <mesh
           geometry={sceneSpecs.leftHemiGeo}
-          renderOrder={3}
+          renderOrder={4}
           onPointerMove={handleSurfaceMove(false)}
           onPointerOut={handleSurfaceOut}
           onClick={handleSurfaceClick(false)}
@@ -839,7 +845,7 @@ export function BrainSiliconStack({
         </mesh>
         <mesh
           geometry={sceneSpecs.rightHemiGeo}
-          renderOrder={3}
+          renderOrder={4}
           onPointerMove={handleSurfaceMove(false)}
           onPointerOut={handleSurfaceOut}
           onClick={handleSurfaceClick(false)}
@@ -851,7 +857,7 @@ export function BrainSiliconStack({
         </mesh>
         <mesh
           geometry={sceneSpecs.cerebellumGeo}
-          renderOrder={3}
+          renderOrder={4}
           onPointerMove={handleSurfaceMove(true)}
           onPointerOut={handleSurfaceOut}
           onClick={handleSurfaceClick(true)}
@@ -859,14 +865,6 @@ export function BrainSiliconStack({
           <shaderMaterial
             ref={cerebellumFrontMatRef}
             args={[sceneSpecs.cerebellumFrontShader]}
-          />
-        </mesh>
-
-        {/* Bucket 4: Graceful Bioluminescent Descending Ventral Strings of Light */}
-        <mesh geometry={sceneSpecs.lightStringsGeo} renderOrder={4}>
-          <shaderMaterial
-            ref={lightStringsMatRef}
-            args={[sceneSpecs.lightStringsShader]}
           />
         </mesh>
 
